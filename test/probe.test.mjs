@@ -39,3 +39,31 @@ test("consistent failures are reported separately from order-dependent failures"
   assert.deepEqual(report.persistentFailures, ["fastMode", "bulkMode"]);
   assert.deepEqual(report.witnesses, []);
 });
+
+test("an inconsistent isolation baseline cannot trigger a patch", (context) => {
+  const sample = mkdtempSync(join(process.cwd(), ".test-fixture-"));
+  context.after(() => rmSync(sample, { recursive: true, force: true }));
+  writeFileSync(join(sample, "test-cases.json"), JSON.stringify(["first", "second"]));
+  writeFileSync(join(sample, "cases.mjs"), `
+    import { existsSync, writeFileSync } from "node:fs";
+    for (const name of process.argv.slice(2)) {
+      const passed = name === "first" || existsSync("seen");
+      if (name === "second") writeFileSync("seen", "yes");
+      console.log(JSON.stringify({ name, passed }));
+    }
+  `);
+  const result = probe(sample);
+  assert.deepEqual(result.intermittent, [["second"]]);
+  assert.deepEqual(result.witnesses, []);
+  assert.ok(result.orders.every(({ status }) => status === "blocked"));
+});
+
+test("rejects invalid case manifests and incomplete test output", (context) => {
+  const sample = mkdtempSync(join(process.cwd(), ".test-fixture-"));
+  context.after(() => rmSync(sample, { recursive: true, force: true }));
+  writeFileSync(join(sample, "test-cases.json"), JSON.stringify(["same", "same"]));
+  assert.throws(() => probe(sample), /distinct test names/);
+  writeFileSync(join(sample, "test-cases.json"), JSON.stringify(["a", "b"]));
+  writeFileSync(join(sample, "cases.mjs"), 'console.log(JSON.stringify({name:"a", passed:true}));');
+  assert.throws(() => probe(sample), /every requested case/);
+});
