@@ -1,0 +1,1 @@
+Write only the corrected JavaScript return statement. Keep the existing identifiers and their order. For shared-state mutation, use Object.assign with an empty object as the fresh first argument. Use no markdown. If inappropriate respond NEEDS_REVIEW.
