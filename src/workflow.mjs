@@ -5,7 +5,7 @@ import {
 } from "@future-agi/omega-core";
 import { readQualityGate } from "./quality.mjs";
 import { probe } from "./probe.mjs";
-import { proposeRepair, verifyRepair } from "./repair.mjs";
+import { proposeRepair, suspectLine, verifyRepair } from "./repair.mjs";
 import { writeAtomic, readJson, logEvent } from "./artifacts.mjs";
 
 function buildWorkflow() {
@@ -20,7 +20,7 @@ function buildWorkflow() {
   const triageSpec = {
     id: "triage",
     name: "Triage",
-    instructions: "In at most 40 words, explain the likely root cause and suggest a minimal fix based on the scan evidence.",
+    instructions: "Use the suspect source line and test evidence. If the first test mutates an Object.assign target, explain how shared state leaks into the next call and suggest a fresh target. At most 35 words.",
     model: model.id,
     tools: []
   };
@@ -67,7 +67,7 @@ function buildTools({ fixture, directory, logFile, offset }) {
     execute() {
       const result = readJson(scanFile) ?? probe(fixture, offset);
       writeAtomic(scanFile, JSON.stringify(result));
-      const evidence = compactEvidence(result);
+      const evidence = { ...compactEvidence(result), suspectLine: suspectLine(fixture) };
       logEvent(logFile, "scan-finished", evidence);
       return { summary: JSON.stringify(evidence) };
     }

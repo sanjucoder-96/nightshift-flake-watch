@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:coverage
-      - name: SonarQube Cloud
+      - name: Analyze with SonarQube Cloud in CI mode
         if: vars.SONAR_PROJECT_KEY != '' && vars.SONAR_ORGANIZATION != ''
         uses: SonarSource/sonarqube-scan-action@v6
         env:
@@ -31,8 +31,16 @@ jobs:
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.qualitygate.wait=true
+
+  automatic-quality-gate:
+    if: github.event_name == 'push' && vars.SONAR_ORGANIZATION == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Check automatic analysis for this revision
-        if: github.event_name == 'push' && vars.SONAR_ORGANIZATION == ''
         env:
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || 'sanjucoder-96_nightshift-flake-watch' }}
         run: node scripts/check-gate.mjs

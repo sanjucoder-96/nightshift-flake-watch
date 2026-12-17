@@ -1,5 +1,5 @@
 import { withFileLock } from "@future-agi/omega-core";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -36,6 +36,7 @@ mkdirSync(directory, { recursive: true });
 await withFileLock(join(directory, "shift.lock"), async () => {
   const startedAt = Date.now();
   const prior = readJson(stateFile);
+  if (!prior && existsSync(logFile)) throw new Error("Archived evidence exists. Choose a fresh run ID.");
   const state = prior ?? {
     startedAt,
     fixture,

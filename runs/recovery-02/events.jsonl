@@ -1,0 +1,21 @@
+{"timestamp":"2026-12-17T17:58:46.591Z","event":"shift-started","id":"recovery-02","deadline":"2026-12-17T17:58:46.591Z","intervalMinutes":15}
+{"timestamp":"2026-12-17T17:58:46.596Z","event":"cycle-started","cycle":1}
+{"timestamp":"2026-12-17T17:58:46.611Z","event":"checkpoint","phase":"after_superstep","completed":["input"],"next":["scan"]}
+{"timestamp":"2026-12-17T17:58:47.147Z","event":"scan-finished","isolated":3,"pairsChecked":6,"confirmed":4,"example":{"predecessor":"fastMode","victim":"bulkMode","expected":{"maxAttempts":7,"delayMs":25},"observed":{"maxAttempts":7,"delayMs":0},"reproductions":2},"intermittent":0,"persistentFailures":0,"suspectLine":"return Object.assign(defaultPolicy, overrides);"}
+{"timestamp":"2026-12-17T17:58:47.149Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan"],"next":["triage"]}
+{"timestamp":"2026-12-17T17:58:55.881Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage"],"next":["repair"]}
+{"timestamp":"2026-12-17T17:58:55.886Z","event":"repair-in-flight","analysis":"The suspect line mutates `defaultPolicy`, creating shared state. Next call inherits modified state, causing inconsistent behavior. Use a fresh target object each time to isolate state."}
+{"timestamp":"2026-12-17T17:58:55.886Z","event":"sonarqube","status":"unconfigured"}
+{"timestamp":"2026-12-17T17:58:58.189Z","event":"shift-resumed","id":"recovery-02","deadline":"2026-12-17T17:58:46.591Z","intervalMinutes":15}
+{"timestamp":"2026-12-17T17:58:58.190Z","event":"cycle-started","cycle":1}
+{"timestamp":"2026-12-17T17:58:58.201Z","event":"workflow-resumed","next":["repair"]}
+{"timestamp":"2026-12-17T17:58:58.214Z","event":"repair-in-flight","analysis":"The suspect line mutates `defaultPolicy`, creating shared state. Next call inherits modified state, causing inconsistent behavior. Use a fresh target object each time to isolate state."}
+{"timestamp":"2026-12-17T17:58:58.214Z","event":"sonarqube","status":"unconfigured"}
+{"timestamp":"2026-12-17T18:01:30.809Z","event":"tirion-review","status":"candidate","decision":"return Object.assign({}, defaultPolicy, overrides);"}
+{"timestamp":"2026-12-17T18:01:31.309Z","event":"repair-finished","analysis":"The suspect line mutates `defaultPolicy`, creating shared state. Next call inherits modified state, causing inconsistent behavior. Use a fresh target object each time to isolate state.","scan":{"isolated":3,"pairsChecked":6,"confirmed":4,"example":{"predecessor":"fastMode","victim":"bulkMode","expected":{"maxAttempts":7,"delayMs":25},"observed":{"maxAttempts":7,"delayMs":0},"reproductions":2},"intermittent":0,"persistentFailures":0},"status":"verified","retestedOrders":6,"remaining":0,"mainQualityGate":"unconfigured"}
+{"timestamp":"2026-12-17T18:01:31.319Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair"],"next":["handoff"]}
+{"timestamp":"2026-12-17T18:01:40.733Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair","handoff"],"next":["output"]}
+{"timestamp":"2026-12-17T18:01:40.737Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair","handoff","output"],"next":[]}
+{"timestamp":"2026-12-17T18:01:40.737Z","event":"checkpoint","phase":"finished","completed":["input","scan","triage","repair","handoff","output"],"next":[]}
+{"timestamp":"2026-12-17T18:01:40.738Z","event":"cycle-finished","cycle":1}
+{"timestamp":"2026-12-17T18:01:40.738Z","event":"shift-finished","cycles":1,"elapsedSeconds":174}

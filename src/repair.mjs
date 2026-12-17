@@ -10,6 +10,11 @@ const promisifyExec = promisify(execFile);
 const instructionsFile = fileURLToPath(new URL("./repair-instructions.txt", import.meta.url));
 const assign = /^(\s*)return Object\.assign\(([a-zA-Z_$][\w$]*), *([a-zA-Z_$][\w$]*)\);$/;
 
+export function suspectLine(fixture) {
+  const target = findTarget(fixture);
+  return target && target.lines[target.index].trim();
+}
+
 function findTarget(fixture) {
   let target;
   for (const file of fs.readdirSync(fixture, { withFileTypes: true })) {
@@ -47,8 +52,6 @@ async function requestEdit(target, directory, witness, analysis) {
     "--no-memory-auto-save",
     "--deny-tool", "*",
     "--instructions-file", instructionsFile,
-    "--build-provider-profile", "llamacpp",
-    "--build-base-model", process.env.NIGHTSHIFT_MODEL || "qwen3-4b",
     "--max-output-tokens", "120",
     "--max-model-requests", "1",
     "--prompt-permission-mode", "fail-on-ask",
@@ -57,9 +60,14 @@ async function requestEdit(target, directory, witness, analysis) {
   const env = { ...process.env, TIRION_OFFLINE: "1" };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
-  const result = await promisifyExec(tirionBin, flags, {
-    cwd: directory, env, timeout: 300_000, shell: false, maxBuffer: 128 * 1024
-  });
+  let result;
+  try {
+    result = await promisifyExec(tirionBin, flags, {
+      cwd: directory, env, timeout: 300_000, shell: false, maxBuffer: 128 * 1024
+    });
+  } catch (error) {
+    throw new Error("Tirion failed (" + (error.signal ?? error.code) + "). Check the CLI and local model settings.", { cause: error });
+  }
   const answer = result.stdout.trim().replace(/^\x60{3}(?:javascript|js)?\n/, "").replace(/\n\x60{3}$/, "");
   const expected = "return Object.assign({}, " + target.firstIdentifier + ", " + target.secondIdentifier + ");";
   if (answer.includes("\n") || answer.replaceAll(" ", "") !== expected.replaceAll(" ", "")) return null;
@@ -98,7 +106,6 @@ export async function proposeRepair(fixture, directory, witness, analysis) {
 }
 
 export function verifyRepair(directory, proposal) {
-  // If the proposal is not valid, return early
   if (proposal.status !== "candidate") {
     return proposal;
   }

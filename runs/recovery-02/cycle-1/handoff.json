@@ -1,0 +1,1 @@
+{"note":"The suspect line mutates `defaultPolicy`, creating shared state, which causes inconsistent behavior in subsequent calls. The local patch requires human review due to state mutation and shared object usage."}
