@@ -46,7 +46,7 @@ for (let attempt = 1; attempt <= 15; attempt++) {
       throw new Error("SonarQube gate status: " + gate.status);
     }
   }
-  console.log("Awaiting analysis of " + revision + ". Latest: " + (latest ?? "none"));
+  console.log("Awaiting matching analysis. Attempt " + attempt);
   if (attempt === 15) throw new Error(
     "No matching main analysis within the polling window. Check the project key, public access, and analysis method."
   );

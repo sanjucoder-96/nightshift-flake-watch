@@ -35,7 +35,7 @@ const reportFile = join(directory, "report.html");
 
 function sourceRevision() {
   try {
-    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (...args) => execFileSync("/usr/bin/git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (git("status", "--porcelain", "--", "src", "fixture", "examples", "package*.json")) return "modified";
     return git("rev-parse", "HEAD");
   } catch {

@@ -17,7 +17,7 @@
     <div class="heroText"><div id="date" class="label"></div><h1 id="headline">Morning report</h1><p id="summary"></p></div>
   </div>
   <section id="finding" aria-label="Selected scan" aria-live="polite">
-    <div><div class="label" id="category"></div><h2 id="cause"></h2><p id="reason"></p></div>
+    <div><div class="label" id="category"></div><h2 id="cause">Selected test order</h2><p id="reason"></p></div>
     <button id="action"></button>
   </section>
   <section class="stats" aria-label="Shift totals" id="stats"></section>
@@ -29,7 +29,7 @@
     <section class="card"><div class="bar matrixHead"><h2>Order matrix</h2>
       <div id="compare" hidden><button id="original">Before</button><button id="candidate">After</button></div></div>
       <p>Run the row first, then the column. Select a pair to inspect it.</p>
-      <div class="scroll"><table id="matrix" aria-label="Ordered test results"></table></div>
+      <div class="scroll"><table id="matrix" aria-label="Ordered test results"><tr><th scope="col">Test order</th></tr></table></div>
       <div class="legend"><span>✓ Passed</span><span>× Reproduced</span><span>? Intermittent</span><span>— Skipped</span></div>
       <p id="other"></p>
     </section>

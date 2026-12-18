@@ -1,9 +1,14 @@
-import { mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { mkdirSync, realpathSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { logEvent, writeAtomic } from "../src/artifacts.mjs";
 import { probe } from "../src/probe.mjs";
 import { writeReport } from "../src/report.mjs";
 
+const { values } = parseArgs({ options: { fixture: { type: "string", default: "fixture" } } });
+const root = realpathSync(process.cwd());
+const suite = realpathSync(resolve(root, values.fixture));
+if (!suite.startsWith(root + sep)) throw new Error("Select a suite inside the project directory");
 const startedAt = Date.now();
 const id = "scan-" + startedAt;
 const directory = resolve("runs", id);
@@ -11,7 +16,7 @@ const cycle = join(directory, "cycle-1");
 mkdirSync(cycle, { recursive: true });
 const log = join(directory, "events.jsonl");
 logEvent(log, "local-scan-started");
-const scan = probe(resolve(process.argv[2] ?? "fixture"));
+const scan = probe(suite);
 const verification = {
   status: scan.witnesses.length ? "needs-review" : "no-candidate",
   reason: "Scan only. No model or repair tool ran."

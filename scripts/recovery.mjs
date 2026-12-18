@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const id = process.argv[2] ?? "recovery-" + Date.now();
+if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id)) throw new Error("Invalid recovery ID");
 const args = ["src/shift.mjs", "--id", id, "--minutes", "0"];
 const log = join("runs", id, "events.jsonl");
 
