@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { withFileLock } from "@future-agi/omega-core";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -32,6 +33,16 @@ const stateFile = join(directory, "shift.json");
 const logFile = join(directory, "events.jsonl");
 const reportFile = join(directory, "report.html");
 
+function sourceRevision() {
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    if (git("status", "--porcelain", "--", "src", "fixture", "examples", "package*.json")) return "modified";
+    return git("rev-parse", "HEAD");
+  } catch {
+    return "unknown";
+  }
+}
+
 mkdirSync(directory, { recursive: true });
 await withFileLock(join(directory, "shift.lock"), async () => {
   const startedAt = Date.now();
@@ -39,6 +50,7 @@ await withFileLock(join(directory, "shift.lock"), async () => {
   if (!prior && existsSync(logFile)) throw new Error("Archived evidence exists. Choose a fresh run ID.");
   const state = prior ?? {
     startedAt,
+    revision: sourceRevision(),
     fixture,
     deadline: startedAt + minutes * 60_000,
     interval: interval * 60_000,
@@ -49,7 +61,7 @@ await withFileLock(join(directory, "shift.lock"), async () => {
   if (!prior) writeAtomic(stateFile, JSON.stringify(state));
   if (!state.finishedAt) {
     logEvent(logFile, prior ? "shift-resumed" : "shift-started", {
-      id, deadline: new Date(state.deadline).toISOString(), intervalMinutes: state.interval / 60_000
+      id, revision: state.revision, model: process.env.NIGHTSHIFT_MODEL || "qwen3-4b", deadline: new Date(state.deadline).toISOString(), intervalMinutes: state.interval / 60_000
     });
     try {
       await workUntilDeadline();
@@ -65,6 +77,7 @@ await withFileLock(join(directory, "shift.lock"), async () => {
   async function workUntilDeadline() {
     do {
       await delay(Math.max(0, state.nextAt - Date.now()));
+      if (state.revision && sourceRevision() !== state.revision) throw new Error("Source revision changed during shift");
       const cycle = state.completed + 1;
       const cycleDirectory = join(directory, "cycle-" + cycle);
       mkdirSync(cycleDirectory, { recursive: true });
@@ -73,7 +86,7 @@ await withFileLock(join(directory, "shift.lock"), async () => {
       if (!savedOutput) {
         logEvent(logFile, "cycle-started", { cycle });
         const note = await runCycle({
-          fixture: state.fixture, directory: cycleDirectory, logFile, offset: cycle - 1,
+          fixture: state.fixture, revision: state.revision, directory: cycleDirectory, logFile, offset: cycle - 1,
         });
         writeAtomic(outputFile, JSON.stringify({ note }));
         logEvent(logFile, "cycle-finished", { cycle });

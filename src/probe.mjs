@@ -1,25 +1,42 @@
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-function readCases(directory) {
-  const cases = JSON.parse(readFileSync(join(directory, "test-cases.json"), "utf8"));
+const nodeRunner = fileURLToPath(new URL("./node-order.mjs", import.meta.url));
+
+function readCases(directory, native) {
+  const cases = native
+    ? readdirSync(directory, { withFileTypes: true })
+      .filter(file => file.isFile() && /\.test\.[cm]?js$/.test(file.name))
+      .map(file => file.name).sort()
+    : JSON.parse(readFileSync(join(directory, "test-cases.json"), "utf8"));
   if (!Array.isArray(cases) || cases.length < 2 || cases.length > 30 ||
       cases.some((name) => typeof name !== "string" || !name.trim()) ||
       new Set(cases).size !== cases.length) {
-    throw new Error("test-cases.json must list between 2 and 30 distinct test names");
+    throw new Error(native ? "Expected 2–30 *.test.js, *.test.cjs or *.test.mjs files"
+      : "test-cases.json must list between 2 and 30 distinct test names");
   }
   return cases;
 }
 
 function executeOrder(directory, order) {
-  const stdout = execFileSync(process.execPath, ["cases.mjs", ...order], {
+  const options = {
     cwd: directory,
     encoding: "utf8",
     timeout: 10_000,
     env: { PATH: process.env.PATH, TZ: "UTC" }
-  });
+  };
+  if (!existsSync(join(directory, "test-cases.json"))) {
+    const child = spawnSync(process.execPath, [nodeRunner, ...order], {
+      ...options, stdio: ["ignore", "ignore", "pipe", "pipe"]
+    });
+    if (child.error) throw child.error;
+    if (child.status !== 0) throw new Error(child.stderr || "Node test runner failed");
+    return JSON.parse(child.output[3]);
+  }
+  const stdout = execFileSync(process.execPath, ["cases.mjs", ...order], options);
   const results = stdout.trim().split("\n").map((line) => JSON.parse(line));
   if (results.length !== order.length || results.some((row, index) =>
     row.name !== order[index] || typeof row.passed !== "boolean"
@@ -40,6 +57,7 @@ function checkPair(directory, order, stable) {
   return {
     predecessor: order[0],
     victim: order[1],
+    test: second.test,
     expected: second.expected,
     observed: second.actual,
     reproductions: 2
@@ -47,7 +65,8 @@ function checkPair(directory, order, stable) {
 }
 
 export function probe(directory, offset = 0) {
-  const cases = readCases(directory);
+  const native = !existsSync(join(directory, "test-cases.json"));
+  const cases = readCases(directory, native);
   const stable = new Set();
   const persistentFailures = [];
   const intermittent = [];
@@ -73,7 +92,7 @@ export function probe(directory, offset = 0) {
     orders.push({ order, status });
   }
   return {
-    cases, isolated: cases.length, persistentFailures, intermittent,
+    runner: native ? "node:test" : "adapter", cases, isolated: cases.length, persistentFailures, intermittent,
     pairsChecked: pairs.length, witnesses, orders
   };
 }

@@ -14,17 +14,22 @@
 <main class="wrap">
   <div class="hero">
     <div class="sky" aria-hidden="true"><div class="orb"></div><div class="ridge"></div></div>
-    <div class="heroText"><div id="date" class="label"></div><h1>Morning report</h1><p id="summary"></p></div>
+    <div class="heroText"><div id="date" class="label"></div><h1 id="headline">Morning report</h1><p id="summary"></p></div>
   </div>
+  <section id="finding" aria-label="Selected scan" aria-live="polite">
+    <div><div class="label" id="category"></div><h2 id="cause"></h2><p id="reason"></p></div>
+    <button id="action"></button>
+  </section>
   <section class="stats" aria-label="Shift totals" id="stats"></section>
   <div class="bar navigation">
     <nav aria-label="Views"><button data-view="orders">Test orders</button><button data-view="repair">Patch</button><button data-view="events">Timeline</button></nav>
     <select aria-label="Choose a scan" id="cycle"></select>
   </div>
   <div id="orders" class="split view">
-    <section class="card"><h2>Order matrix</h2>
+    <section class="card"><div class="bar matrixHead"><h2>Order matrix</h2>
+      <div id="compare" hidden><button id="original">Before</button><button id="candidate">After</button></div></div>
       <p>Run the row first, then the column. Select a pair to inspect it.</p>
-      <div class="scroll"><table id="matrix"></table></div>
+      <div class="scroll"><table id="matrix" aria-label="Ordered test results"></table></div>
       <div class="legend"><span>✓ Passed</span><span>× Reproduced</span><span>? Intermittent</span><span>— Skipped</span></div>
       <p id="other"></p>
     </section>
@@ -32,7 +37,7 @@
   </div>
   <section class="view card" id="repair" hidden></section>
   <section class="view card" id="events" hidden></section>
-  <section class="note"><div class="label">Agent handoff</div><p id="note"></p></section>
+  <section class="note"><div class="label"><span id="noteTitle">Agent handoff</span></div><p id="note"></p></section>
   <footer class="bar"><span id="run"></span><span>Omega · Tirion</span></footer>
 </main>
 <script id="payload" type="application/json">/* DATA */</script>

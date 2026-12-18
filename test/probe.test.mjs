@@ -67,3 +67,25 @@ test("rejects invalid case manifests and incomplete test output", (context) => {
   writeFileSync(join(sample, "cases.mjs"), 'console.log(JSON.stringify({name:"a", passed:true}));');
   assert.throws(() => probe(sample), /every requested case/);
 });
+
+test("ordinary node:test files reveal slugify's process-wide map in only one direction", () => {
+  const result = probe("examples/slugify");
+  assert.equal(result.runner, "node:test");
+  assert.equal(result.pairsChecked, 6);
+  assert.deepEqual(result.persistentFailures, []);
+  assert.deepEqual(result.witnesses, [{
+    predecessor: "custom.test.mjs", victim: "default.test.mjs", test: "use the default symbol map",
+    expected: "'unicode-love-is'", observed: "'unicode-love-is-radioactive'", reproductions: 2
+  }]);
+  assert.equal(result.orders.filter(pair => pair.status === "passed").length, 5);
+});
+
+test("empty and skipped files cannot provide a passing baseline", context => {
+  const sample = mkdtempSync(join(process.cwd(), ".test-empty-"));
+  context.after(() => rmSync(sample, { recursive: true, force: true }));
+  assert.throws(() => probe(sample), /Expected 2/);
+  for (const name of ["one", "two"]) {
+    writeFileSync(join(sample, name + ".test.mjs"), 'import { test } from "node:test"; test.skip("pending", () => {});');
+  }
+  assert.throws(() => probe(sample), /runnable node:test/);
+});

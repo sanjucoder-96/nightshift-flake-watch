@@ -62,3 +62,15 @@ test("failed verification stays visible when a candidate still leaks state", (co
   assert.equal(result.status, "failed");
   assert.equal(result.witnesses.length, 4);
 });
+
+test("native Node suites are diagnostic only, even if a module has an assign site", async context => {
+  const { root, directory, reviewer } = setup(context, "");
+  rmSync(reviewer);
+  const native = join(root, "native");
+  cpSync("examples/slugify", native, { recursive: true });
+  cpSync("fixture/retry-policy.mjs", join(native, "policy.mjs"));
+  const result = await proposeRepair(native, directory, {}, "Review the module cache");
+  assert.equal(result.status, "needs-review");
+  assert.equal(result.requested, false);
+  assert.equal(result.patch, undefined);
+});

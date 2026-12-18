@@ -10,9 +10,15 @@
     "test": "node --test",
     "shift": "node src/shift.mjs",
     "demo:recovery": "node scripts/recovery.mjs",
-    "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info"
+    "test:coverage": "mkdir -p coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info",
+    "scan": "node scripts/scan.mjs",
+    "status": "node scripts/status.mjs",
+    "verify": "node scripts/status.mjs --verify"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.5.0"
+  },
+  "devDependencies": {
+    "slugify": "1.6.6"
   }
 }

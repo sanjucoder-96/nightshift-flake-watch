@@ -42,12 +42,13 @@ test("Omega runs both agents and verifies a reviewed patch against all test orde
   context.after(() => rmSync(directory, { recursive: true, force: true }));
   const reviewer = join(directory, "tirion-test-double");
   writeFileSync(reviewer, "#!/bin/sh\nprintf '%s\\n' 'return Object.assign({}, defaultPolicy, overrides);'\n", { mode: 0o700 });
-  const saved = { model: process.env.NIGHTSHIFT_MODEL_URL, tirion: process.env.TIRION_BIN };
+  const saved = { sonar: process.env.SONAR_PROJECT_KEY, model: process.env.NIGHTSHIFT_MODEL_URL, tirion: process.env.TIRION_BIN };
+  delete process.env.SONAR_PROJECT_KEY;
   process.env.NIGHTSHIFT_MODEL_URL = "http://127.0.0.1:" + server.address().port + "/v1";
   process.env.TIRION_BIN = reviewer;
   context.after(() => {
     for (const [key, value] of Object.entries({
-      NIGHTSHIFT_MODEL_URL: saved.model, TIRION_BIN: saved.tirion
+      SONAR_PROJECT_KEY: saved.sonar, NIGHTSHIFT_MODEL_URL: saved.model, TIRION_BIN: saved.tirion
     })) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

@@ -28,7 +28,13 @@ export function writeReport(directory, id, state) {
     "", "[Interactive report](report.html) · [Run log](events.jsonl)", "",
     "## Latest handoff", "", latest.note, ""
   ];
-  if (latest.patch) lines.push("[Review the candidate patch](cycle-" + cycles.length + "/candidate.patch)", "");
+  const example = latest.scan.witnesses[0];
+  if (example) lines.push("Reproduced twice · \`" + example.predecessor + "\` → \`" + example.victim + "\`", "");
+  const { gate, reason, status, pairsChecked } = latest.verification;
+  if (reason) lines.push(reason, "");
+  if (status === "verified") lines.push("All " + pairsChecked + " ordered pairs passed on the patched copy.", "");
+  if (gate?.project) lines.push("SonarQube · " + (gate.revision ?? "default branch") + " · " + gate.status, "");
+  if (latest.patch && status === "verified" && (!gate?.project || gate.status === "OK")) lines.push("[Review the candidate patch](cycle-" + cycles.length + "/candidate.patch)", "");
   lines.push("| Scan | Orders | Confirmed | Intermittent | Repair |", "| --- | ---: | ---: | ---: | --- |");
   cycles.forEach(({ scan, verification }, index) => {
     const n = index + 1;

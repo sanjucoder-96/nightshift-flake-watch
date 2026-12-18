@@ -3,7 +3,7 @@ import {
   AgentWorkflowRunner, ChatCompletionsCompatibleProvider, OmegaRuntime, ProviderRegistry,
   ToolRegistry, agentStep, defineWorkflow, inputStep, outputStep, tool, toolStep
 } from "@future-agi/omega-core";
-import { readQualityGate } from "./quality.mjs";
+import { readQualityGate, revisionGate } from "./quality.mjs";
 import { probe } from "./probe.mjs";
 import { proposeRepair, suspectLine, verifyRepair } from "./repair.mjs";
 import { writeAtomic, readJson, logEvent } from "./artifacts.mjs";
@@ -20,7 +20,7 @@ function buildWorkflow() {
   const triageSpec = {
     id: "triage",
     name: "Triage",
-    instructions: "Use the suspect source line and test evidence. If the first test mutates an Object.assign target, explain how shared state leaks into the next call and suggest a fresh target. At most 35 words.",
+    instructions: "Use only the evidence. If suspectLine is present, explain the shared target and suggest a fresh object. Otherwise identify the observed order dependency and suggest inspecting shared state without assuming a mutation mechanism. At most 35 words.",
     model: model.id,
     tools: []
   };
@@ -28,7 +28,7 @@ function buildWorkflow() {
   const handoffSpec = {
     id: "handoff",
     name: "Handoff",
-    instructions: "Write a two-sentence morning note for a developer. Report only supplied facts. If verified mention the local patch needs human review. Never claim a merge or a SonarQube pass.",
+    instructions: "Write a two-sentence morning note for a developer. Report only supplied facts. For needs-review, state no edit was made. If verified mention the local patch needs human review. Never claim a merge or a SonarQube pass.",
     model: model.id,
     tools: []
   };
@@ -57,7 +57,7 @@ function compactEvidence(scan) {
   };
 }
 
-function buildTools({ fixture, directory, logFile, offset }) {
+function buildTools({ fixture, directory, logFile, offset, revision }) {
   const scanFile = join(directory, "scan.json");
   const tools = new ToolRegistry();
   tools.register(tool({
@@ -67,7 +67,7 @@ function buildTools({ fixture, directory, logFile, offset }) {
     execute() {
       const result = readJson(scanFile) ?? probe(fixture, offset);
       writeAtomic(scanFile, JSON.stringify(result));
-      const evidence = { ...compactEvidence(result), suspectLine: suspectLine(fixture) };
+      const evidence = { ...compactEvidence(result), suspectLine: result.runner === "node:test" ? null : suspectLine(fixture) };
       logEvent(logFile, "scan-finished", evidence);
       return { summary: JSON.stringify(evidence) };
     }
@@ -81,12 +81,15 @@ function buildTools({ fixture, directory, logFile, offset }) {
       const scan = readJson(scanFile);
       const witness = scan.witnesses[0];
       logEvent(logFile, "repair-in-flight", { analysis });
-      const gate = await readQualityGate(process.env.SONAR_PROJECT_KEY);
+      const { SONAR_PROJECT_KEY: project, SONAR_GITHUB_REPO: repo } = process.env;
+      const gate = project && repo ? await revisionGate(project, repo, revision) : await readQualityGate(project);
       logEvent(logFile, "sonarqube", gate);
       const proposal = witness
         ? await proposeRepair(fixture, directory, witness, analysis)
         : { status: "no-candidate" };
-      logEvent(logFile, "tirion-review", { status: proposal.status, decision: proposal.decision });
+      logEvent(logFile, proposal.requested ? "tirion-review" : "repair-skipped", {
+        status: proposal.status, decision: proposal.decision, reason: proposal.reason
+      });
       const verification = { ...verifyRepair(directory, proposal), gate };
       writeAtomic(join(directory, "verification.json"), JSON.stringify(verification));
       const result = {

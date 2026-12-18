@@ -25,6 +25,11 @@ function saveFile(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function openDecision() {
+  selectTab("repair");
+  document.querySelector("nav").scrollIntoView({ block: "start" });
+}
+
 function selectTab(name) {
   for (const tab of tabs) {
     const selected = tab.dataset.view === name;
@@ -34,7 +39,9 @@ function selectTab(name) {
   selectedCycle.hidden = name === "events";
 }
 
+let selectedOrder;
 function showPair(pair, witness, button) {
+  selectedOrder = pair.order;
   for (const cell of byId("matrix").querySelectorAll("button")) {
     cell.setAttribute("aria-pressed", String(cell === button));
   }
@@ -45,10 +52,14 @@ function showPair(pair, witness, button) {
     detail.append(element("p", "Both tests passed alone. The second failed twice in this order."));
     const evidence = element("pre", "");
     for (const field of ["expected", "observed"]) {
-      evidence.append(element("span", field + "  " + JSON.stringify(witness[field] ?? "Unavailable")));
+      const value = witness[field];
+      const display = typeof value === "string" ? value : JSON.stringify(value ?? "Unavailable");
+      evidence.append(element("span", field + "  " + display));
     }
-    const action = element("button", "Review patch →");
-    action.onclick = () => selectTab("repair");
+    if (witness.test) detail.append(element("p", witness.test));
+    const current = cycles[Number(selectedCycle.value)];
+    const action = element("button", current.patch ? "Review patch →" : "Review decision →");
+    action.onclick = openDecision;
     detail.append(evidence, action);
   } else {
     const explanation = {
@@ -60,7 +71,9 @@ function showPair(pair, witness, button) {
   }
 }
 
-function renderMatrix(scan) {
+function renderMatrix(scan, after = false) {
+  byId("original").setAttribute("aria-pressed", String(!after));
+  byId("candidate").setAttribute("aria-pressed", String(after));
   const table = byId("matrix");
   table.replaceChildren();
   const header = table.insertRow();
@@ -68,6 +81,7 @@ function renderMatrix(scan) {
   for (const name of scan.cases) header.append(element("th", name));
   const symbols = { passed: "✓", confirmed: "×", intermittent: "?", blocked: "–" };
   let defaultCell;
+  let preferred;
   for (const first of scan.cases) {
     const row = table.insertRow();
     row.append(element("th", first));
@@ -82,13 +96,15 @@ function renderMatrix(scan) {
       const button = element("button", symbols[pair.status], pair.status);
       button.setAttribute("aria-label", first + " then " + second + ", " + labels[pair.status]);
       button.onclick = () => showPair(pair, witness, button);
+      if (selectedOrder?.[0] === first && selectedOrder[1] === second) preferred = { pair, witness, button };
       if (!defaultCell || (witness && !defaultCell.witness)) {
         defaultCell = { pair, witness, button };
       }
       cell.append(button);
     }
   }
-  showPair(defaultCell.pair, defaultCell.witness, defaultCell.button);
+  const choice = preferred ?? defaultCell;
+  showPair(choice.pair, choice.witness, choice.button);
   byId("other").textContent = scan.persistentFailures.length
     ? "Also failing alone: " + scan.persistentFailures.join(", ") : "";
 }
@@ -96,16 +112,36 @@ function renderMatrix(scan) {
 function renderPatch({ patch, verification }) {
   const section = byId("repair");
   section.replaceChildren(element("span", labels[verification.status] ?? verification.status, "pill " + verification.status),
-    element("h2", "Tirion repair"));
-  const gate = verification.gate;
+    element("h2", patch ? "Tirion repair" : "Repair decision"));
+  const hold = renderGate(section, verification.gate);
+  renderDiff(section, verification, patch, hold);
+}
+
+function renderGate(section, gate) {
   const hold = gate?.project && gate.status !== "OK";
-  const gateNote = gate?.project
+  const gateNote = gate?.revision
+    ? "SonarQube · " + gate.revision.slice(0, 8) + " · " + gate.source + " · " + gate.status
+    : gate?.project
     ? "SonarQube on the default branch · " + gate.status
     : "SonarQube on the default branch is unconfigured.";
   section.append(element("p", gateNote));
+  for (const metric of gate?.failures ?? []) {
+    section.append(element("p", metric.metricKey + " · " + metric.actualValue, "failed"));
+  }
+  if (gate?.project) {
+    const dashboard = element("a", "Open SonarQube ↗");
+    dashboard.href = "https://sonarcloud.io/project/overview?id=" + encodeURIComponent(gate.project);
+    dashboard.target = "_blank";
+    dashboard.rel = "noreferrer";
+    section.append(dashboard);
+  }
   if (hold) section.append(element("p", "Download paused until the project quality gate passes."));
+  return hold;
+}
+
+function renderDiff(section, verification, patch, hold) {
   if (!patch) {
-    section.append(element("p", "No patch was applied. Review the evidence in Test orders."));
+    section.append(element("p", verification.reason ?? "No patch was applied. Review the evidence in Test orders."));
     return;
   }
   const diff = element("pre", "");
@@ -124,15 +160,38 @@ function renderPatch({ patch, verification }) {
   }
 }
 
+function renderFinding({ scan, verification, patch }) {
+  const example = scan.witnesses[0];
+  const verified = verification.status === "verified";
+  const count = scan.witnesses.length;
+  const unstable = scan.intermittent.length + scan.persistentFailures.length;
+  const failures = count + " of " + scan.pairsChecked + " orders reproduced a failure.";
+  byId("headline").textContent = verified ? count + " → 0 failing orders" : "Morning report";
+  byId("summary").textContent = verified
+    ? "All " + scan.pairsChecked + " orders passed on the patched copy. Your source is unchanged."
+    : failures + (unstable ? " Some results need investigation." : "");
+  byId("category").textContent = (scan.runner ?? "adapter") + "  /  " + (labels[verification.status] ?? verification.status);
+  byId("cause").textContent = example ? example.predecessor + " → " + example.victim
+    : unstable ? "Investigate unstable tests first" : "No confirmed order dependency";
+  const target = patch?.match(/^-\s*return Object\.assign\(([\w$]+),/m)?.[1];
+  byId("reason").textContent = target
+    ? "Object.assign writes into " + target + ". The proposed change copies it before applying overrides."
+    : verification.reason ?? "Review the individual results in the matrix below.";
+  const action = byId("action");
+  action.textContent = patch ? "Review patch →" : "View decision →";
+  action.onclick = openDecision;
+}
+
 function renderCycle() {
   const cycle = cycles[Number(selectedCycle.value)];
   const { scan, verification, note } = cycle;
-  const count = scan.witnesses.length;
-  const action = verification.status === "verified" ? "One verified patch awaits review."
-    : "Repair status · " + (labels[verification.status] ?? verification.status);
-  byId("summary").textContent = count + " failing test " + (count === 1 ? "order" : "orders") +
-    " reproduced. " + action;
+  const first = scan.witnesses[0];
+  selectedOrder = first && [first.predecessor, first.victim];
+  renderFinding(cycle);
   byId("note").textContent = note;
+  byId("compare").hidden = !verification.orders;
+  byId("original").onclick = () => renderMatrix(scan);
+  byId("candidate").onclick = () => renderMatrix(verification, true);
   renderMatrix(scan);
   renderPatch(cycle);
 }
@@ -144,6 +203,7 @@ function initialize() {
   }) + "  /  " + start.toISOString().slice(11, 16) + " UTC";
   byId("status").textContent = finishedAt ? "Complete" : "In progress";
   byId("run").textContent = report.id;
+  if (events[0].event === "local-scan-started") byId("noteTitle").textContent = "Scan notes";
   const elapsed = Math.floor(((finishedAt ?? Date.parse(events.at(-1).timestamp)) - startedAt) / 1000);
   const duration = elapsed >= 3600 ? Math.floor(elapsed / 3600) + "h " + Math.floor(elapsed / 60 % 60) + "m"
     : Math.floor(elapsed / 60) + "m " + elapsed % 60 + "s";
@@ -158,6 +218,11 @@ function initialize() {
     byId("stats").append(metric);
   }
   byId("events").append(element("h2", "Shift timeline · UTC"));
+  const recovered = events.find(row => row.event === "workflow-resumed");
+  if (recovered) {
+    byId("events").append(element("p", "Omega resumed at " + recovered.next.join(", ") +
+      ". Completed scans across the run · " + events.filter(row => row.event === "scan-finished").length, "resume"));
+  }
   for (const { event, timestamp, ...fields } of events) {
     const details = element("details", "");
     const summary = element("summary", event.replaceAll("-", " "));

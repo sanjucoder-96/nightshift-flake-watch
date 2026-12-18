@@ -16,6 +16,7 @@ export function suspectLine(fixture) {
 }
 
 function findTarget(fixture) {
+  if (!fs.existsSync(path.join(fixture, "test-cases.json"))) return null;
   let target;
   for (const file of fs.readdirSync(fixture, { withFileTypes: true })) {
     if (!file.isFile()) return null;
@@ -99,8 +100,10 @@ export async function proposeRepair(fixture, directory, witness, analysis) {
   const target = findTarget(fixture);
   const decision = target && await requestEdit(target, directory, witness, analysis);
   const proposal = decision
-    ? createCandidate(fixture, directory, target, decision)
-    : { status: "needs-review" };
+    ? { ...createCandidate(fixture, directory, target, decision), requested: true }
+    : { status: "needs-review", requested: Boolean(target), reason: target
+      ? "The model response exceeded the permitted one-line edit."
+      : "No unique, supported repair site. Inspect shared state and test cleanup. The source was left untouched." };
   writeAtomic(previousProposalPath, JSON.stringify(proposal));
   return proposal;
 }
