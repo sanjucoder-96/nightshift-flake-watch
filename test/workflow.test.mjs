@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runCycle } from "../src/workflow.mjs";
+import { handoffNote, runCycle } from "../src/workflow.mjs";
 
 test("Omega runs both agents and verifies a reviewed patch against all test orders", async (context) => {
   const requests = [];
@@ -65,4 +65,16 @@ test("Omega runs both agents and verifies a reviewed patch against all test orde
   assert.equal(verification.pairsChecked, 6);
   assert.deepEqual(verification.witnesses, []);
   assert.match(readFileSync(join(directory, "candidate.patch"), "utf8"), /Object.assign\(\{\}, defaultPolicy/);
+});
+
+test("a model cannot announce a patch for an unsupported or failed repair", context => {
+  const directory = mkdtempSync(join(process.cwd(), ".test-note-"));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  const draft = "Local patch needs human review.";
+  const verification = join(directory, "verification.json");
+  writeFileSync(verification, JSON.stringify({ status: "needs-review" }));
+  writeFileSync(join(directory, "scan.json"), JSON.stringify({ witnesses: [{ predecessor: "A", victim: "B" }] }));
+  assert.match(handoffNote(directory, draft), /B passed alone and failed twice after A.*No patch was created/);
+  writeFileSync(verification, JSON.stringify({ status: "failed" }));
+  assert.match(handoffNote(directory, draft), /Do not apply/);
 });

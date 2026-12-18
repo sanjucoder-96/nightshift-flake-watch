@@ -108,7 +108,7 @@ export async function runCycle(options) {
   const { directory, logFile } = options;
   const checkpointFile = join(directory, "checkpoint.json");
   const saved = readJson(checkpointFile);
-  if (saved?.phase === "finished") return saved.state.nodes.output;
+  if (saved?.phase === "finished") return handoffNote(directory, saved.state.nodes.output);
 
   const { workflow, agents, model } = buildWorkflow();
   const tools = buildTools(options);
@@ -130,5 +130,17 @@ export async function runCycle(options) {
     const failure = result.steps.findLast((step) => step.error);
     throw new Error(failure ? failure.nodeId + " failed: " + failure.error : "Workflow " + result.status);
   }
-  return result.output;
+  return handoffNote(directory, result.output);
+}
+
+// A generated note may imply a patch exists. Only present it for a verified candidate.
+export function handoffNote(directory, draft) {
+  const { status } = readJson(join(directory, "verification.json"));
+  if (status === "verified") return draft;
+  if (status === "failed") return "The proposed edit failed verification. Do not apply it.";
+  const { witnesses } = readJson(join(directory, "scan.json"));
+  if (!witnesses.length) return "No order dependency was confirmed. No patch was created.";
+  const { predecessor, victim } = witnesses[0];
+  return victim + " passed alone and failed twice after " + predecessor +
+    ". Check which settings the first test leaves behind. No patch was created.";
 }
