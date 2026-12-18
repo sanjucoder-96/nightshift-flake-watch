@@ -1,0 +1,6 @@
+> node scripts/recovery.mjs recovery-release
+Stopping PID 8296 with SIGKILL during repair
+Saved steps: input, scan, triage
+Restarting from: repair
+Restarted process 8429
+PASS: restart completed the shift without repeating the saved scan

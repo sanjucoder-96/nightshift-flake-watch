@@ -1,0 +1,20 @@
+{"timestamp":"2026-12-18T13:22:36.323Z","event":"shift-started","id":"recovery-release","revision":"d36fd206f0792bbc5dba6d161eb719d44b8b66da","model":"qwen3-4b","deadline":"2026-12-18T13:22:36.311Z","intervalMinutes":15}
+{"timestamp":"2026-12-18T13:22:36.334Z","event":"cycle-started","cycle":1}
+{"timestamp":"2026-12-18T13:22:36.348Z","event":"checkpoint","phase":"after_superstep","completed":["input"],"next":["scan"]}
+{"timestamp":"2026-12-18T13:22:36.831Z","event":"scan-finished","isolated":3,"pairsChecked":6,"confirmed":4,"example":{"predecessor":"fastMode","victim":"bulkMode","expected":{"maxAttempts":7,"delayMs":25},"observed":{"maxAttempts":7,"delayMs":0},"reproductions":2},"intermittent":0,"persistentFailures":0,"suspectLine":"return Object.assign(defaultPolicy, overrides);"}
+{"timestamp":"2026-12-18T13:22:36.833Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan"],"next":["triage"]}
+{"timestamp":"2026-12-18T13:22:42.061Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage"],"next":["repair"]}
+{"timestamp":"2026-12-18T13:22:42.061Z","event":"repair-in-flight","analysis":"Suspect line modifies policy assignment. Shared target: policy object. Fresh object: overrides object. Check if overrides is mutated or shared across calls."}
+{"timestamp":"2026-12-18T13:22:43.575Z","event":"shift-resumed","id":"recovery-release","revision":"d36fd206f0792bbc5dba6d161eb719d44b8b66da","model":"qwen3-4b","deadline":"2026-12-18T13:22:36.311Z","intervalMinutes":15}
+{"timestamp":"2026-12-18T13:22:43.585Z","event":"cycle-started","cycle":1}
+{"timestamp":"2026-12-18T13:22:43.593Z","event":"workflow-resumed","next":["repair"]}
+{"timestamp":"2026-12-18T13:22:43.605Z","event":"repair-in-flight","analysis":"Suspect line modifies policy assignment. Shared target: policy object. Fresh object: overrides object. Check if overrides is mutated or shared across calls."}
+{"timestamp":"2026-12-18T13:22:44.232Z","event":"sonarqube","project":"sanjucoder-96_nightshift-flake-watch","revision":"d36fd206f0792bbc5dba6d161eb719d44b8b66da","source":"GitHub Checks","status":"OK","checkId":155164284512,"title":"Quality Gate passed"}
+{"timestamp":"2026-12-18T13:24:45.406Z","event":"tirion-review","status":"candidate","decision":"return Object.assign({}, defaultPolicy, overrides);"}
+{"timestamp":"2026-12-18T13:24:45.921Z","event":"repair-finished","analysis":"Suspect line modifies policy assignment. Shared target: policy object. Fresh object: overrides object. Check if overrides is mutated or shared across calls.","scan":{"isolated":3,"pairsChecked":6,"confirmed":4,"example":{"predecessor":"fastMode","victim":"bulkMode","expected":{"maxAttempts":7,"delayMs":25},"observed":{"maxAttempts":7,"delayMs":0},"reproductions":2},"intermittent":0,"persistentFailures":0},"status":"verified","retestedOrders":6,"remaining":0,"mainQualityGate":"OK"}
+{"timestamp":"2026-12-18T13:24:45.932Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair"],"next":["handoff"]}
+{"timestamp":"2026-12-18T13:24:56.689Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair","handoff"],"next":["output"]}
+{"timestamp":"2026-12-18T13:24:56.691Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair","handoff","output"],"next":[]}
+{"timestamp":"2026-12-18T13:24:56.692Z","event":"checkpoint","phase":"finished","completed":["input","scan","triage","repair","handoff","output"],"next":[]}
+{"timestamp":"2026-12-18T13:24:56.694Z","event":"cycle-finished","cycle":1}
+{"timestamp":"2026-12-18T13:24:56.694Z","event":"shift-finished","cycles":1,"elapsedSeconds":140}

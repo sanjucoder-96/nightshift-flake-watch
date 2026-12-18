@@ -6,11 +6,21 @@ function readAsset(name) {
   return readFileSync(new URL(name, import.meta.url), "utf8");
 }
 
+// Keep the raw agent draft in handoff.json. Render measured outcomes in both reports.
+export function reportNote(verification, draft) {
+  if (verification.status !== "verified") return draft;
+  const advice = /\b(shared|mutation|isolation|mutates?)\b/i.test(draft)
+    ? "Check that callers do not rely on mutating the original object."
+    : "Add the failing order to your regression tests before applying the patch.";
+  return "The patch was tested on a disposable copy. The source is unchanged. " + advice;
+}
+
 function cycleData(directory, cycle) {
   const path = join(directory, "cycle-" + cycle);
   const scan = readJson(join(path, "scan.json"));
   const verification = readJson(join(path, "verification.json"));
-  const { note } = readJson(join(path, "handoff.json"));
+  const { note: draft } = readJson(join(path, "handoff.json"));
+  const note = reportNote(verification, draft);
   const patch = verification.patch ? readFileSync(join(path, "candidate.patch"), "utf8") : null;
   return { scan, verification, note, patch };
 }
@@ -29,7 +39,7 @@ export function writeReport(directory, id, state) {
     "## Latest handoff", "", latest.note, ""
   ];
   const example = latest.scan.witnesses[0];
-  if (example) lines.push("Reproduced twice · \`" + example.predecessor + "\` → \`" + example.victim + "\`", "");
+  if (example) lines.push("Reproduced twice · `" + example.predecessor + "` → `" + example.victim + "`", "");
   const { gate, reason, status, pairsChecked } = latest.verification;
   if (reason) lines.push(reason, "");
   if (status === "verified") lines.push("All " + pairsChecked + " ordered pairs passed on the patched copy.", "");

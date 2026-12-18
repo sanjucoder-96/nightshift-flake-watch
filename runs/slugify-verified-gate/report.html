@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flake Watch · Morning report</title>
+<style>:root {
+  --ink: #191934;
+  --muted: #62647a;
+  --line: #dedfe8;
+  --purple: #503fc3;
+  --code: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: var(--ink);
+  background: #f6f6fa;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body, h1, h2, p { margin: 0; }
+[hidden] { display: none !important; }
+button, select { cursor: pointer; font: inherit; color: inherit; background: white; border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; }
+button:hover, select:hover { border-color: var(--purple); }
+button:focus-visible, select:focus-visible { outline: 3px solid #8471f9; outline-offset: 3px; }
+.wrap { width: min(1120px, 93%); margin: auto; }
+header { background: white; border-bottom: 1px solid var(--line); }
+.bar, .brand, .controls, .legend { display: flex; align-items: center; gap: 16px; }
+.bar { justify-content: space-between; }
+header .bar { height: 74px; }
+.brand { font-size: 21px; letter-spacing: -.8px; gap: 10px; }
+.sun { width: 32px; height: 32px; position: relative; border-radius: 10px; background: #302463; overflow: hidden; }
+.sun::before { content: ""; position: absolute; inset: 8px 6px 4px; border-radius: 50%; background: #ffbf79; }
+.sun::after { content: ""; position: absolute; inset: 18px 0 0; background: repeating-linear-gradient(#302463 0 3px, transparent 3px 5px); }
+.controls, select { font-size: 13px; font-weight: 550; }
+#status { color: #16665a; }
+#status::before { content: "●"; color: #209777; margin-right: 6px; }
+.hero { position: relative; isolation: isolate; background: #242246; border-radius: 18px; overflow: hidden; margin: 28px 0 18px; color: white; }
+.heroText { padding: 28px 32px 32px; max-width: 70%; }
+.sky { z-index: -1; position: absolute; inset: 0 0 0 26%; background: radial-gradient(ellipse at 77% 110%, #ffc894, #c77da4 27%, #7865b4 53%, #282451 92%); }
+.sky::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,#242246 0%,#242246eb 12%,transparent 65%); }
+.sky::before { content: ""; position: absolute; top: 12%; left: 65%; width: 3px; height: 3px; background: white; border-radius: 50%; box-shadow: 98px 8px #fff, 170px 26px #fff9, -55px 19px #fff, -97px 72px #fff8, 235px 71px #fff, 213px 9px #fff8, -164px 5px #fffa; }
+.orb { position: absolute; top: 34%; left: 75%; width: 142px; aspect-ratio: 1; transform: translateX(-50%); border-radius: 50%; background: linear-gradient(#fff8bf,#ffb77a); box-shadow: 0 0 0 18px #ffcca221,0 0 0 41px #ffc99916,0 0 0 69px #ffdca10f; }
+.ridge, .ridge::before, .ridge::after { position: absolute; inset: 0; }
+.ridge { background: #5a4e88; clip-path: polygon(0 38%,34% 50%,43% 44%,54% 55%,60% 53%,70% 70%,79% 75%,86% 65%,92% 59%,100% 40%,100% 100%,0 100%); }
+.ridge::before, .ridge::after { content: ""; background: #433b72; clip-path: polygon(0 20%,40% 50%,48% 60%,55% 61%,70% 79%,85% 84%,100% 53%,100% 100%,0 100%); }
+.ridge::after { background: #2d2855; clip-path: polygon(0 20%,32% 50%,56% 73%,62% 75%,76% 94%,84% 89%,93% 75%,100% 72%,100% 100%,0 100%); }
+.label { text-transform: uppercase; font: bold 12px/1.5 var(--code); letter-spacing: 1.5px; color: var(--purple); }
+.hero .label { color: #ffd8aa; }
+h1 { margin: 6px 0 8px; font-size: clamp(32px,4vw,48px); letter-spacing: -.05em; line-height: 1.2; }
+.hero p { color: #eeebff; font-size: 16px; }
+.stats, .card { background: white; border: 1px solid var(--line); border-radius: 16px; }
+.stats { display: grid; grid-template-columns: repeat(4,1fr); padding: 14px 0; border-radius: 0 0 16px 16px; border-top: 0; }
+.metric { padding: 0 24px; border-left: 1px solid var(--line); }
+.metric:first-child { border: 0; }
+.metric strong { display: block; font-size: 22px; letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
+.metric span, .card p, footer { font-size: 14px; color: var(--muted); }
+.navigation { margin: 20px 0 18px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+nav { display: flex; gap: 16px; }
+nav button { padding: 12px 7px 14px; font-weight: 600; font-size: 14px; background: none; border: none; color: var(--muted); border-radius: 0; margin-bottom: -9px; border-bottom: 3px solid transparent; }
+nav button[aria-pressed=true] { color: var(--purple); border-color: var(--purple); }
+.view { min-width: 0; }
+.split { display: grid; gap: 16px; grid-template-columns: 1.4fr 1fr; }
+.card { min-width: 0; padding: 24px; overflow-wrap: anywhere; }
+h2 { font-size: 20px; letter-spacing: -.6px; margin: 0 0 4px; }
+.scroll { overflow-x: auto; padding: 12px 0; }
+table { border-spacing: 6px; width: 100%; font: 12px var(--code); }
+th { font-weight: 500; padding: 4px 1px; overflow-wrap: normal; }
+th:first-child { text-align: left; }
+td { text-align: center; background: #f5f5f8; border-radius: 8px; min-width: 50px; }
+td button { border: 0; width: 100%; font-size: 18px; font-weight: bold; padding: 11px; }
+td button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.passed, .added, .verified { color: #17664e; background: #dcf4eb; }
+.confirmed, .removed, .failed { color: #9d391e; background: #ffe4da; }
+.intermittent { color: #694608; background: #fff1c8; }
+.legend { flex-wrap: wrap; gap: 6px 13px; color: var(--muted); font-size: 12px; }
+#other:not(:empty) { margin-top: 12px; }
+.pill { display: inline-block; border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 650; margin-bottom: 12px; }
+pre, code { font-family: var(--code); font-size: 13px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f6f6fa; padding: 14px; line-height: 1.65; border-radius: 10px; }
+pre span { display: block; padding: 0 4px; }
+#detail button, #repair button { color: var(--purple); font-weight: 600; font-size: 14px; }
+#events { max-height: 480px; overflow: auto; }
+details { padding: 10px 0; border-top: 1px solid var(--line); }
+summary { cursor: pointer; }
+summary code { margin-right: 15px; color: var(--muted); }
+.note { margin-top: 18px; padding: 20px 24px; background: #ebe9fc; border-radius: 14px; }
+.note p { margin-top: 8px; line-height: 1.7; overflow-wrap: anywhere; }
+footer { font: 12px var(--code); padding: 26px 0; overflow-wrap: anywhere; }
+#finding {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  background: white; padding: 21px 26px; border: 1px solid var(--line);
+  border-radius: 16px 16px 0 0; overflow-wrap: anywhere;
+}
+#finding h2 { font-size: clamp(18px,2.1vw,25px); margin-top: 5px; }
+#reason { font-size: 14px; color: var(--muted); }
+#action { flex: none; background: var(--purple); color: white; font-size: 14px; font-weight: 600; padding: 12px 18px; }
+#action:hover { background: #3f30a2; }
+.matrixHead { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+#compare { background: #f3f2fa; padding: 3px; border-radius: 9px; }
+#compare button { color: var(--muted); font-size: 13px; background: transparent; border: 0; font-weight: 600; padding: 5px 13px; }
+#compare [aria-pressed=true] { background: white; color: var(--purple); box-shadow: 0 1px 3px #291f542e; }
+#repair a { display: inline-block; margin-block: 8px; font-size: 14px; color: var(--purple); }
+.resume { background: #ebe9fc; margin: 12px 0; padding: 12px 16px; border-radius: 8px; }
+@media(max-width:900px) {
+  .split { grid-template-columns: 1fr; }
+  .metric { padding: 0 15px; }
+  .heroText { max-width: 80%; padding: 26px; }
+  .sky::after { background: linear-gradient(90deg,#242246,#242246cd 30%,transparent); }
+}
+@media(max-width:600px) {
+  .heroText { max-width: 100%; padding: 20px 16px; }
+  .sky { left: 50%; opacity: .57; }
+  .orb { width: 85px; top: 32%; }
+  .brand { font-size: 18px; gap: 6px; }
+  .controls { gap: 8px; font-size: 11px; }
+  .hero { margin-top: 16px; }
+  .hero p { font-size: 14px; max-width: 85%; }
+  .card { padding: 15px; }
+  .stats { grid-template-columns: repeat(2,1fr); gap: 16px 0; }
+  .metric:nth-child(3) { border: 0; }
+  .metric strong { font-size: 22px; }
+  nav { gap: 6px; }
+  nav button, select, #log { padding: 9px 5px; font-size: 12px; }
+  .navigation { gap: 3px; }
+  .label, table { font-size: 10px; }
+  td { min-width: 38px; }
+  th { max-width: 80px; overflow-wrap: anywhere; }
+  table { border-spacing: 4px; }
+  td button { padding: 9px 6px; }
+  #finding { flex-direction: column; align-items: flex-start; gap: 14px; padding: 17px; }
+  #action { padding: 8px 14px; }
+  .hero h1 { font-size: 28px; }
+  .matrixHead h2 { font-size: 18px; }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <strong class="brand"><span class="sun" aria-hidden="true"></span>Flake Watch</strong>
+  <div class="controls"><span id="status"></span><button id="log">Run log ↓</button></div>
+</div></header>
+<main class="wrap">
+  <div class="hero">
+    <div class="sky" aria-hidden="true"><div class="orb"></div><div class="ridge"></div></div>
+    <div class="heroText"><div id="date" class="label"></div><h1 id="headline">Morning report</h1><p id="summary"></p></div>
+  </div>
+  <section id="finding" aria-label="Selected scan" aria-live="polite">
+    <div><div class="label" id="category"></div><h2 id="cause">Selected test order</h2><p id="reason"></p></div>
+    <button id="action"></button>
+  </section>
+  <section class="stats" aria-label="Shift totals" id="stats"></section>
+  <div class="bar navigation">
+    <nav aria-label="Views"><button data-view="orders">Test orders</button><button data-view="repair">Patch</button><button data-view="events">Timeline</button></nav>
+    <select aria-label="Choose a scan" id="cycle"></select>
+  </div>
+  <div id="orders" class="split view">
+    <section class="card"><div class="bar matrixHead"><h2>Order matrix</h2>
+      <div id="compare" hidden><button id="original">Before</button><button id="candidate">After</button></div></div>
+      <p>Run the row first, then the column. Select a pair to inspect it.</p>
+      <div class="scroll"><table id="matrix" aria-label="Ordered test results"><tr><th scope="col">Test order</th></tr></table></div>
+      <div class="legend"><span>✓ Passed</span><span>× Reproduced</span><span>? Intermittent</span><span>— Skipped</span></div>
+      <p id="other"></p>
+    </section>
+    <section class="card" aria-live="polite" id="detail"></section>
+  </div>
+  <section class="view card" id="repair" hidden></section>
+  <section class="view card" id="events" hidden></section>
+  <section class="note"><div class="label"><span id="noteTitle">Review notes</span></div><p id="note"></p></section>
+  <footer class="bar"><span id="run"></span><span>Omega · Tirion</span></footer>
+</main>
+<script id="payload" type="application/json">{"id":"slugify-verified-gate","startedAt":1797600045668,"finishedAt":1797600054585,"cycles":[{"scan":{"runner":"node:test","cases":["custom.test.mjs","default.test.mjs","plain.test.mjs"],"isolated":3,"persistentFailures":[],"intermittent":[],"pairsChecked":6,"witnesses":[{"predecessor":"custom.test.mjs","victim":"default.test.mjs","test":"use the default symbol map","expected":"'unicode-love-is'","observed":"'unicode-love-is-radioactive'","reproductions":2}],"orders":[{"order":["custom.test.mjs","default.test.mjs"],"status":"confirmed"},{"order":["custom.test.mjs","plain.test.mjs"],"status":"passed"},{"order":["default.test.mjs","custom.test.mjs"],"status":"passed"},{"order":["default.test.mjs","plain.test.mjs"],"status":"passed"},{"order":["plain.test.mjs","custom.test.mjs"],"status":"passed"},{"order":["plain.test.mjs","default.test.mjs"],"status":"passed"}]},"verification":{"status":"needs-review","requested":false,"reason":"No unique, supported repair site. Inspect shared state and test cleanup. The source was left untouched.","gate":{"project":"sanjucoder-96_nightshift-flake-watch","revision":"d36fd206f0792bbc5dba6d161eb719d44b8b66da","source":"GitHub Checks","status":"OK","checkId":155164284512,"title":"Quality Gate passed"}},"note":"default.test.mjs passed alone and failed twice after custom.test.mjs. Check which settings the first test leaves behind. No patch was created.","patch":null}],"events":[{"timestamp":"2026-12-18T13:20:45.681Z","event":"shift-started","id":"slugify-verified-gate","revision":"d36fd206f0792bbc5dba6d161eb719d44b8b66da","model":"qwen3-4b","deadline":"2026-12-18T13:20:45.668Z","intervalMinutes":15},{"timestamp":"2026-12-18T13:20:45.696Z","event":"cycle-started","cycle":1},{"timestamp":"2026-12-18T13:20:45.715Z","event":"checkpoint","phase":"after_superstep","completed":["input"],"next":["scan"]},{"timestamp":"2026-12-18T13:20:46.600Z","event":"scan-finished","isolated":3,"pairsChecked":6,"confirmed":1,"example":{"predecessor":"custom.test.mjs","victim":"default.test.mjs","test":"use the default symbol map","expected":"'unicode-love-is'","observed":"'unicode-love-is-radioactive'","reproductions":2},"intermittent":0,"persistentFailures":0,"suspectLine":null},{"timestamp":"2026-12-18T13:20:46.609Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan"],"next":["triage"]},{"timestamp":"2026-12-18T13:20:49.707Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage"],"next":["repair"]},{"timestamp":"2026-12-18T13:20:49.709Z","event":"repair-in-flight","analysis":"No suspect line identified. Order dependency: default.test.mjs output altered by custom.test.mjs. Inspect shared state (e.g., symbol map) without assuming mutation."},{"timestamp":"2026-12-18T13:20:50.203Z","event":"sonarqube","project":"sanjucoder-96_nightshift-flake-watch","revision":"d36fd206f0792bbc5dba6d161eb719d44b8b66da","source":"GitHub Checks","status":"OK","checkId":155164284512,"title":"Quality Gate passed"},{"timestamp":"2026-12-18T13:20:50.203Z","event":"repair-skipped","status":"needs-review","reason":"No unique, supported repair site. Inspect shared state and test cleanup. The source was left untouched."},{"timestamp":"2026-12-18T13:20:50.204Z","event":"repair-finished","analysis":"No suspect line identified. Order dependency: default.test.mjs output altered by custom.test.mjs. Inspect shared state (e.g., symbol map) without assuming mutation.","scan":{"isolated":3,"pairsChecked":6,"confirmed":1,"example":{"predecessor":"custom.test.mjs","victim":"default.test.mjs","test":"use the default symbol map","expected":"'unicode-love-is'","observed":"'unicode-love-is-radioactive'","reproductions":2},"intermittent":0,"persistentFailures":0},"status":"needs-review","mainQualityGate":"OK"},{"timestamp":"2026-12-18T13:20:50.205Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair"],"next":["handoff"]},{"timestamp":"2026-12-18T13:20:54.580Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair","handoff"],"next":["output"]},{"timestamp":"2026-12-18T13:20:54.581Z","event":"checkpoint","phase":"after_superstep","completed":["input","scan","triage","repair","handoff","output"],"next":[]},{"timestamp":"2026-12-18T13:20:54.582Z","event":"checkpoint","phase":"finished","completed":["input","scan","triage","repair","handoff","output"],"next":[]},{"timestamp":"2026-12-18T13:20:54.585Z","event":"cycle-finished","cycle":1},{"timestamp":"2026-12-18T13:20:54.585Z","event":"shift-finished","cycles":1,"elapsedSeconds":8}]}</script>
+<script>const byId = (id) => document.getElementById(id);
+const report = JSON.parse(byId("payload").textContent);
+const { cycles, events, startedAt, finishedAt } = report;
+const selectedCycle = byId("cycle");
+const tabs = document.querySelectorAll("nav button");
+const labels = {
+  confirmed: "Reproduced twice", intermittent: "Intermittent", blocked: "Baseline failed",
+  passed: "Passed", verified: "Verified", failed: "Failed", "needs-review": "Manual review",
+  "no-candidate": "No candidate"
+};
+
+function element(tag, text, className) {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  if (className) item.className = className;
+  return item;
+}
+
+function saveFile(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openDecision() {
+  selectTab("repair");
+  document.querySelector("nav").scrollIntoView({ block: "start" });
+}
+
+function selectTab(name) {
+  for (const tab of tabs) {
+    const selected = tab.dataset.view === name;
+    tab.setAttribute("aria-pressed", String(selected));
+    byId(tab.dataset.view).hidden = !selected;
+  }
+  selectedCycle.hidden = name === "events";
+}
+
+let selectedOrder;
+function showPair(pair, witness, button) {
+  selectedOrder = pair.order;
+  for (const cell of byId("matrix").querySelectorAll("button")) {
+    cell.setAttribute("aria-pressed", String(cell === button));
+  }
+  const detail = byId("detail");
+  detail.replaceChildren(element("span", labels[pair.status], "pill " + pair.status),
+    element("h2", pair.order.join(" → ")));
+  if (witness) {
+    detail.append(element("p", "Both tests passed alone. The second failed twice in this order."));
+    const evidence = element("pre", "");
+    for (const field of ["expected", "observed"]) {
+      const value = witness[field];
+      const display = typeof value === "string" ? value : JSON.stringify(value ?? "Unavailable");
+      evidence.append(element("span", field + "  " + display));
+    }
+    if (witness.test) detail.append(element("p", witness.test));
+    const current = cycles[Number(selectedCycle.value)];
+    const action = element("button", current.patch ? "Review patch →" : "Review decision →");
+    action.onclick = openDecision;
+    detail.append(evidence, action);
+  } else {
+    const explanation = {
+      passed: "Both tests passed in this order.",
+      blocked: "At least one test did not reliably pass alone. Investigate the baseline first.",
+      intermittent: "The failure signature changed between attempts. More evidence is needed."
+    };
+    detail.append(element("p", explanation[pair.status]));
+  }
+}
+
+function renderMatrix(scan, after = false) {
+  byId("original").setAttribute("aria-pressed", String(!after));
+  byId("candidate").setAttribute("aria-pressed", String(after));
+  const table = byId("matrix");
+  table.replaceChildren();
+  const header = table.insertRow();
+  header.append(element("th", "First ↓"));
+  for (const name of scan.cases) header.append(element("th", name));
+  const symbols = { passed: "✓", confirmed: "×", intermittent: "?", blocked: "–" };
+  let defaultCell;
+  let preferred;
+  for (const first of scan.cases) {
+    const row = table.insertRow();
+    row.append(element("th", first));
+    for (const second of scan.cases) {
+      const cell = row.insertCell();
+      if (first === second) {
+        cell.textContent = "—";
+        continue;
+      }
+      const pair = scan.orders.find(({ order }) => order[0] === first && order[1] === second);
+      const witness = scan.witnesses.find((item) => item.predecessor === first && item.victim === second);
+      const button = element("button", symbols[pair.status], pair.status);
+      button.setAttribute("aria-label", first + " then " + second + ", " + labels[pair.status]);
+      button.onclick = () => showPair(pair, witness, button);
+      if (selectedOrder?.[0] === first && selectedOrder[1] === second) preferred = { pair, witness, button };
+      if (!defaultCell || (witness && !defaultCell.witness)) {
+        defaultCell = { pair, witness, button };
+      }
+      cell.append(button);
+    }
+  }
+  const choice = preferred ?? defaultCell;
+  showPair(choice.pair, choice.witness, choice.button);
+  byId("other").textContent = scan.persistentFailures.length
+    ? "Also failing alone: " + scan.persistentFailures.join(", ") : "";
+}
+
+function renderPatch({ patch, verification }) {
+  const section = byId("repair");
+  section.replaceChildren(element("span", labels[verification.status] ?? verification.status, "pill " + verification.status),
+    element("h2", patch ? "Tirion repair" : "Repair decision"));
+  const hold = renderGate(section, verification.gate);
+  renderDiff(section, verification, patch, hold);
+}
+
+function renderGate(section, gate) {
+  const hold = gate?.project && gate.status !== "OK";
+  const gateNote = gate?.revision
+    ? "SonarQube · " + gate.revision.slice(0, 8) + " · " + gate.source + " · " + gate.status
+    : gate?.project
+    ? "SonarQube on the default branch · " + gate.status
+    : "SonarQube on the default branch is unconfigured.";
+  section.append(element("p", gateNote));
+  for (const metric of gate?.failures ?? []) {
+    section.append(element("p", metric.metricKey + " · " + metric.actualValue, "failed"));
+  }
+  if (gate?.project) {
+    const dashboard = element("a", "Open SonarQube ↗");
+    dashboard.href = "https://sonarcloud.io/project/overview?id=" + encodeURIComponent(gate.project);
+    dashboard.target = "_blank";
+    dashboard.rel = "noreferrer";
+    section.append(dashboard);
+  }
+  if (hold) section.append(element("p", "Download paused until the project quality gate passes."));
+  return hold;
+}
+
+function renderDiff(section, verification, patch, hold) {
+  if (!patch) {
+    section.append(element("p", verification.reason ?? "No patch was applied. Review the evidence in Test orders."));
+    return;
+  }
+  const diff = element("pre", "");
+  for (const line of patch.split("\n")) {
+    const style = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "";
+    diff.append(element("span", line, style));
+  }
+  const check = verification.status === "verified"
+    ? "All " + verification.pairsChecked + " orders passed on a separate copy. Review before applying."
+    : "The candidate failed verification. Inspect the diff and rerun the tests.";
+  section.append(element("p", check), diff);
+  if (verification.status === "verified" && !hold) {
+    const download = element("button", "Download patch ↓");
+    download.onclick = () => saveFile("candidate.patch", patch);
+    section.append(download);
+  }
+}
+
+function renderFinding({ scan, verification, patch }) {
+  const example = scan.witnesses[0];
+  const verified = verification.status === "verified";
+  const count = scan.witnesses.length;
+  const unstable = scan.intermittent.length + scan.persistentFailures.length;
+  const failures = count + " of " + scan.pairsChecked + " orders reproduced a failure.";
+  byId("headline").textContent = verified ? count + " → 0 failing orders" : "Morning report";
+  byId("summary").textContent = verified
+    ? "All " + scan.pairsChecked + " orders passed on the patched copy. Your source is unchanged."
+    : failures + (unstable ? " Some results need investigation." : "");
+  byId("category").textContent = (scan.runner ?? "adapter") + "  /  " + (labels[verification.status] ?? verification.status);
+  byId("cause").textContent = example ? example.predecessor + " → " + example.victim
+    : unstable ? "Investigate unstable tests first" : "No confirmed order dependency";
+  const target = patch?.match(/^-\s*return Object\.assign\(([\w$]+),/m)?.[1];
+  byId("reason").textContent = target
+    ? "Object.assign writes into " + target + ". The proposed change copies it before applying overrides."
+    : verification.reason ?? "Review the individual results in the matrix below.";
+  const action = byId("action");
+  action.textContent = patch ? "Review patch →" : "View decision →";
+  action.onclick = openDecision;
+}
+
+function renderCycle() {
+  const cycle = cycles[Number(selectedCycle.value)];
+  const { scan, verification, note } = cycle;
+  const first = scan.witnesses[0];
+  selectedOrder = first && [first.predecessor, first.victim];
+  renderFinding(cycle);
+  byId("note").textContent = note;
+  byId("compare").hidden = !verification.orders;
+  byId("original").onclick = () => renderMatrix(scan);
+  byId("candidate").onclick = () => renderMatrix(verification, true);
+  renderMatrix(scan);
+  renderPatch(cycle);
+}
+
+function initialize() {
+  const start = new Date(startedAt);
+  byId("date").textContent = start.toLocaleDateString("en-GB", {
+    day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+  }) + "  /  " + start.toISOString().slice(11, 16) + " UTC";
+  byId("status").textContent = finishedAt ? "Complete" : "In progress";
+  byId("run").textContent = report.id;
+  if (events[0].event === "local-scan-started") byId("noteTitle").textContent = "Scan notes";
+  const elapsed = Math.floor(((finishedAt ?? Date.parse(events.at(-1).timestamp)) - startedAt) / 1000);
+  const duration = elapsed >= 3600 ? Math.floor(elapsed / 3600) + "h " + Math.floor(elapsed / 60 % 60) + "m"
+    : Math.floor(elapsed / 60) + "m " + elapsed % 60 + "s";
+  const metrics = [
+    ["Shift duration", duration], ["Scans", cycles.length],
+    ["Orders checked", cycles.reduce((sum, cycle) => sum + cycle.scan.pairsChecked, 0)],
+    ["Restarts", events.filter((event) => event.event === "shift-resumed").length]
+  ];
+  for (const [label, value] of metrics) {
+    const metric = element("div", "", "metric");
+    metric.append(element("span", label), element("strong", value));
+    byId("stats").append(metric);
+  }
+  byId("events").append(element("h2", "Shift timeline · UTC"));
+  const recovered = events.find(row => row.event === "workflow-resumed");
+  if (recovered) {
+    byId("events").append(element("p", "Omega resumed at " + recovered.next.join(", ") +
+      ". Completed scans across the run · " + events.filter(row => row.event === "scan-finished").length, "resume"));
+  }
+  for (const { event, timestamp, ...fields } of events) {
+    const details = element("details", "");
+    const summary = element("summary", event.replaceAll("-", " "));
+    summary.prepend(element("code", timestamp.slice(11, 19)));
+    details.append(summary, element("pre", JSON.stringify({ timestamp, ...fields }, null, 2)));
+    byId("events").append(details);
+  }
+  byId("log").onclick = () => saveFile("events.jsonl", events.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  for (const tab of tabs) tab.onclick = () => selectTab(tab.dataset.view);
+  for (let index = cycles.length - 1; index >= 0; index--) {
+    selectedCycle.add(new Option("Scan " + (index + 1), String(index)));
+  }
+  selectedCycle.onchange = renderCycle;
+  renderCycle();
+  selectTab("orders");
+}
+
+initialize();
+</script>
+</body>
+</html>
