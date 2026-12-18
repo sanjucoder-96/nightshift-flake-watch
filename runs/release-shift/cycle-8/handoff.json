@@ -1,0 +1,1 @@
+{"note":"Suspect line modifies `productionDefaults`. Shared target: `overrides`. Suggest inspecting `overrides` before assignment to ensure `delayMs` is not overridden. Local patch needs human review."}

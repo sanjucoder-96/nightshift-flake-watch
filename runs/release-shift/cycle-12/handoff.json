@@ -1,0 +1,1 @@
+{"note":"Suspect line modifies policy via Object.assign. Shared state likely altered by overrides. Inspect `overrides` and `defaultPolicy` for unintended side effects or missing defaults. Local patch needs human review."}

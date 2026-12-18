@@ -2,9 +2,25 @@
 
 A JavaScript test passes alone. Another test runs first and suddenly the same assertion fails. Flake Watch finds a repeatable two-test failure, then hands you a morning report with the failing order, the assertion, and a patch only when it can check the edit.
 
-[Demo](docs/flake-watch.mp4) · [Recovery log](runs/recovery-release/events.jsonl) · [Manual review](runs/slugify-verified-gate/morning-report.md) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
+[Demo · 1m 48s](docs/flake-watch.mp4) · [Overnight report](runs/release-shift/morning-report.md) · [Recovery log](runs/recovery-release/events.jsonl) · [Manual review](runs/slugify-verified-gate/morning-report.md) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
 
 ![Morning report showing the reproduced failures](docs/report.png)
+
+## Overnight results
+
+On December 18, 2026, the release worker ran from **13:27:19 to 19:29:01 UTC** on [commit cdc7cb9](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/cdc7cb970fb6dd257519d590240bd06488e7bc07). It completed **23 cycles in 6h 1m 42s** with zero restarts and zero logged errors. This elapsed time includes scheduled waits between cycles. The [crash drill](runs/recovery-release/supervisor.txt) ran separately.
+
+| Retry policy suite | Original | Patched copy |
+| --- | ---: | ---: |
+| Ordered pairs checked across 23 cycles | 138 | 138 |
+| Failing pair results | 92 | 0 |
+| Distinct failing orders | 4 | 0 |
+
+Tirion proposed the same [one-line change](runs/release-shift/cycle-23/candidate.patch) in every cycle. Each cycle reproduced the same four failures twice and retested all six orders on a disposable copy. The source stayed unchanged. All 23 gate readings refer to the same [passing SonarQube check](https://github.com/sanjucoder-96/nightshift-flake-watch/actions/runs/50304802064) for the release commit. The gate covers the project code. The patch still needs human review.
+
+[Timestamped log](runs/release-shift/events.jsonl) · [Offline HTML report](runs/release-shift/report.html) · [First scan](runs/release-shift/cycle-1/scan.json) · [Final verification](runs/release-shift/cycle-23/verification.json)
+
+Run `npm run verify -- release-shift` from the repository root to audit the recorded sequence. The raw agent drafts sometimes misidentify the shared object or describe the edit imprecisely. Use the diff and the before-and-after matrix to check those claims.
 
 ## Try it without a model
 
