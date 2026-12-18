@@ -21,12 +21,26 @@ async function latestRevision() {
   return (await response.json()).analyses[0]?.revision;
 }
 
+async function logIssues() {
+  const issues = new URL("https://sonarcloud.io/api/issues/search");
+  issues.searchParams.set("componentKeys", key);
+  issues.searchParams.set("resolved", "false");
+  issues.searchParams.set("branch", "main");
+  const response = await fetch(issues, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) return console.warn("Cannot read SonarQube issues", response.status);
+  for (const issue of (await response.json()).issues) {
+    const path = issue.component.slice(key.length + 1);
+    console.log(JSON.stringify({ path, line: issue.line, rule: issue.rule, message: issue.message }));
+  }
+}
+
 for (let attempt = 1; attempt <= 15; attempt++) {
   const latest = await latestRevision();
   if (latest === revision) {
     const gate = await readQualityGate(key);
     if (await latestRevision() !== revision) throw new Error("Another revision was analyzed during the check.");
     console.log(JSON.stringify(gate));
+    await logIssues().catch(() => console.warn("Issue diagnostics unavailable"));
     if (gate.status === "OK") break;
     if (gate.status === "ERROR" || attempt === 15) {
       throw new Error("SonarQube gate status: " + gate.status);
