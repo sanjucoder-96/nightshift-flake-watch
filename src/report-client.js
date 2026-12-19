@@ -244,7 +244,7 @@ function renderCycle() {
     const snapshots = [...latest.values()].map(index => cycles[index]);
     const count = snapshots.reduce((sum, entry) => sum + entry.scan.witnesses.length, 0);
     const fixed = snapshots.filter(entry => entry.verification.status === "verified").length;
-    byId("summary").textContent = count + " failing orders across " + latest.size + " suites · " +
+    byId("summary").textContent = count + (count === 1 ? " failing order" : " failing orders") + " across " + latest.size + " suites · " +
       fixed + " verified " + (fixed === 1 ? "patch" : "patches");
   }
   byId("note").textContent = note;

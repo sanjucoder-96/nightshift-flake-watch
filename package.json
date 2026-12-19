@@ -15,7 +15,8 @@
     "status": "node scripts/status.mjs",
     "verify": "node scripts/status.mjs --verify",
     "showcase": "node scripts/scan.mjs --fixture examples/semver --fixture fixture --fixture examples/dayjs --fixture examples/slugify",
-    "replay": "node scripts/replay.mjs"
+    "replay": "node scripts/replay.mjs",
+    "benchmark": "node scripts/scan.mjs --fixture benchmarks/slugify/missing-reset --fixture benchmarks/slugify/with-reset"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.5.0",

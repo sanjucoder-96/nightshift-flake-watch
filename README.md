@@ -31,6 +31,24 @@ In the [recorded four-suite run](runs/cross-suite/morning-report.md), eight of 3
 
 These are purpose-built examples of mistakes in calling code. The three npm packages behave as documented. The retry utility is intentionally defective. Use [the timestamped events](runs/cross-suite/events.jsonl) to trace each decision.
 
+## Can the scanner tell a real cleanup from a missing one?
+
+Run `npm run benchmark` after `npm ci`. The command compares two suites offline and prints the path to the interactive report. Both use the same three cases adapted from [slugify v1.6.6](https://github.com/simov/slugify/blob/75ea6ab966f5041d0eb53e55436f1f00d07c9b1f/test/slugify.js#L280-L287). The only change is whether the test clears the module cache before reloading slugify.
+
+| Cleanup | Orders checked | Failures reproduced twice |
+| --- | ---: | ---: |
+| Upstream cache reset retained | 6 | 0 |
+| Cache reset deliberately skipped | 6 | 1 |
+
+The `emptyMap` case makes the Cyrillic letter `ъ` map to an empty string. Without cleanup, `cyrillic` then receives `foo-bar-baz` instead of `foo-u-bar-baz`. Both tests pass alone and in reverse order. The whitespace test passes in every order.
+
+```sh
+npm run replay -- --fixture benchmarks/slugify/missing-reset emptyMap cyrillic
+npm run replay -- --fixture benchmarks/slugify/with-reset emptyMap cyrillic
+```
+
+This is a controlled mutation of [three upstream tests](benchmarks/slugify/upstream.mjs) under their [MIT license](benchmarks/slugify/LICENSE). The published package passes the control. The [regression test](test/benchmark.test.mjs) checks both variants on every push. The benchmark runs separately from the overnight shifts.
+
 ## Overnight results
 
 On December 18, 2026, the release worker ran from **13:27:19 to 19:29:01 UTC** on [commit cdc7cb9](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/cdc7cb970fb6dd257519d590240bd06488e7bc07). It completed **23 cycles in 6h 1m 42s** with zero restarts and zero logged errors. This elapsed time includes scheduled waits between cycles. The [crash drill](runs/recovery-release/supervisor.txt) ran separately.
@@ -84,7 +102,11 @@ Repeat `--fixture` to rotate through trusted directories with different folder n
 
 Keep the host and model running. Restart the same ID with the original suite list to recover a stopped shift. The worker checks the source revision before each scan. Use a new ID if the source has changed.
 
-From a second terminal, inspect the latest logged activity with `npm run status -- overnight`. This reads the log, so use the timestamp to distinguish a scheduled wait from stale output. After completion, run `npm run verify -- overnight`. The audit checks timestamps, cycle order, Omega completion records and counts. It rejects restarts, logged errors, gaps over the configured interval plus one minute, and durations under six hours. Use an interval of 15 minutes or less for this audit. A local log documents activity but cannot prove its own authenticity.
+From another terminal, use `npm run status -- overnight --watch` for a five-second refresh. Omit `--watch` for one snapshot. The table groups completed cycles by suite and counts repeated observations. An unfinished handoff stays out of the totals. Press Ctrl+C to stop watching without stopping the worker.
+
+While the worker sleeps, the monitor shows the next scheduled scan in UTC. It flags a scan over a minute late or a gap of more than 16 minutes without a scheduled wait. These are log observations. A stopped process can leave a recent timestamp behind. Published runs omit local scheduling state.
+
+After completion, run `npm run verify -- overnight`. The audit checks timestamps, cycle order, Omega completion records and counts. It rejects restarts, logged errors, gaps over the configured interval plus one minute, and durations under six hours. Use an interval of 15 minutes or less for this audit. A local log documents activity but cannot prove its own authenticity.
 
 ## How the agents work
 
