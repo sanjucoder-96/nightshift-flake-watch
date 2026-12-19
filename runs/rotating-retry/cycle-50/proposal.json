@@ -1,0 +1,1 @@
+{"status":"candidate","patch":"candidate.patch","filename":"retry-policy.mjs","decision":"return Object.assign({}, defaultPolicy, overrides);","kind":"assign","sourcePath":"fixture/retry-policy.mjs","requested":true}

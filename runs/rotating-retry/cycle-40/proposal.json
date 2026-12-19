@@ -1,0 +1,1 @@
+{"status":"needs-review","reason":"Check the process-wide character map. Isolate the extension in another process or use a fresh module instance."}

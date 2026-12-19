@@ -1,0 +1,9 @@
+--- a/fixture/retry-policy.mjs
++++ b/fixture/retry-policy.mjs
+@@ -1,5 +1,5 @@
+ const defaultPolicy = { maxAttempts: 3, delayMs: 25 };
+ 
+ export function retryPolicy(overrides = {}) {
+-  return Object.assign(defaultPolicy, overrides);
++  return Object.assign({}, defaultPolicy, overrides);
+ }

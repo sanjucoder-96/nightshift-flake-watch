@@ -2,7 +2,7 @@
 
 A test fails in CI and passes on rerun. **Which test ran right before it?** Flake Watch reproduces the order, finds a possible source of shared state and checks a proposed change on a disposable copy. A morning report shows what broke, what the edit fixed and which decisions still need a developer.
 
-[Watch the narrated demo (2m 16s)](docs/flake-watch.mp4) · [Download the interactive report](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/runs/cross-suite/report.html) · [Overnight log](runs/release-shift/events.jsonl) · [Recovery drill](runs/recovery-release/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
+[Watch the narrated demo (2m 16s)](docs/flake-watch.mp4) · [Download the interactive report](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/runs/cross-suite/report.html) · [Six-hour four-suite run](#six-hour-four-suite-run) · [Run log](runs/rotating-retry/events.jsonl) · [Recovery drill](runs/recovery-release/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
 
 ![Four suites with individual results and a reversible test order](docs/report.png)
 
@@ -49,7 +49,29 @@ npm run replay -- --fixture benchmarks/slugify/with-reset emptyMap cyrillic
 
 This is a controlled mutation of [three upstream tests](benchmarks/slugify/upstream.mjs) under their [MIT license](benchmarks/slugify/LICENSE). Both variants use a digit filter in place of the upstream empty character class. Neither filter removes anything from the test input. The published package passes the control. The [regression test](test/benchmark.test.mjs) checks both variants on every push. The benchmark runs separately from the overnight shifts.
 
-## Overnight results
+## Six-hour four-suite run
+
+On December 19, 2026, Flake Watch completed **21 rounds across four suites** on [commit 74a9664](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/74a96646664cb2ea33665e1debf8ad52b28e36dd). The [event log](runs/rotating-retry/events.jsonl) spans 09:58:35.492 to 16:02:07.416 UTC, or **6h 3m 31.924s**. All 84 cycles finished with zero logged errors or restarts. The 20 scheduled gaps between rounds accounted for 4h 48m 28.625s of that time. The last wait was shorter so the final round could begin at six hours.
+
+[Browse all 84 decisions](runs/rotating-retry/morning-report.md) · [Download the offline report](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/runs/rotating-retry/report.html) · [Final handoff](runs/rotating-retry/cycle-84/handoff.json)
+
+Each round checked the same 30 ordered pairs, rotating the starting pair. **Eight distinct orders** failed twice each round. The 168 confirmed failures below count repeated observations. The 41 verified cycles produced **two distinct patches**. All 372 retests on disposable copies passed.
+
+| Suite | Orders checked | Confirmed failures | Verified cycles | Manual reviews | Orders retested |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [semver](runs/rotating-retry/cycle-81/verification.json) | 252 | 42 | 21 | 0 | 252 |
+| [Retry policy](runs/rotating-retry/cycle-82/verification.json) | 126 | 84 | 20 | 1 | 120 |
+| [Day.js](runs/rotating-retry/cycle-83/scan.json) | 126 | 21 | 0 | 21 | 0 |
+| [slugify](runs/rotating-retry/cycle-84/scan.json) | 126 | 21 | 0 | 21 | 0 |
+| **Total** | **630** | **168** | **41** | **43** | **372** |
+
+Tirion returned a [copy before sorting](runs/rotating-retry/cycle-81/candidate.patch) or a [fresh retry policy](runs/rotating-retry/cycle-82/candidate.patch) in 41 of 42 requests. In [cycle 54](runs/rotating-retry/cycle-54/proposal.json), the response exceeded the one-line edit limit. Flake Watch withheld the patch. Day.js and slugify are diagnostic suites, so all 42 of those decisions went to manual review.
+
+Run `npm run verify -- rotating-retry` for the continuity check and per-suite totals. The [raw handoff](runs/rotating-retry/cycle-81/handoff.json) for a verified edit can be as terse as `ISOLATION`. Agent explanations can also misidentify which caller changed a value. Check the actual diff and test matrix before applying either edit. All 84 gate readings refer to [one passing SonarQube analysis](https://github.com/sanjucoder-96/nightshift-flake-watch/runs/155626166277) of the recorded commit. A proposed patch needs its own review and CI.
+
+These totals cover only `rotating-retry`. An interrupted attempt was excluded. The demo shows the separate short four-suite run, the earlier overnight run below and a recovery drill.
+
+## Earlier overnight run with one suite
 
 On December 18, 2026, the release worker ran from **13:27:19 to 19:29:01 UTC** on [commit cdc7cb9](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/cdc7cb970fb6dd257519d590240bd06488e7bc07). It completed **23 cycles in 6h 1m 42s** with zero restarts and zero logged errors. This elapsed time includes scheduled waits between cycles. The [crash drill](runs/recovery-release/supervisor.txt) ran separately.
 
@@ -153,7 +175,7 @@ For a commit-specific check, also export `SONAR_GITHUB_REPO=sanjucoder-96/nights
 
 ## Evidence boundaries
 
-The four-suite run used `7129f1e`. The earlier recovery and single-package runs used `d36fd20`. Their HTML and Markdown were rendered again after improving the wording for verified patches. The raw logs, decisions and scan results are unchanged. The recovery drill deliberately interrupts one process. It demonstrates checkpoint recovery and is separate from the uninterrupted six-hour shift. Each cycle scans the original suite, with a rotated starting pair, and verifies edits in a fresh copy. Repeating the same suite measures repeatability, so four failures seen over multiple scans still represent four distinct orders.
+The short four-suite run used `7129f1e`. The earlier recovery and single-package runs used `d36fd20`. Their HTML and Markdown were rendered again after improving the wording for verified patches. The raw logs, decisions and scan results are unchanged. The recovery drill deliberately interrupts one process. It demonstrates checkpoint recovery and is separate from both uninterrupted six-hour runs. Each cycle scans the original suite, with a rotated starting pair, and verifies edits in a fresh copy. Repeating the same suite measures repeatability, so four failures seen over multiple scans still represent four distinct orders.
 
 ## Build tools
 

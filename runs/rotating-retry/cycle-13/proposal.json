@@ -1,0 +1,1 @@
+{"status":"candidate","patch":"candidate.patch","filename":"releases.mjs","decision":"return releases.toSorted(compare);","kind":"sort","sourcePath":"examples/semver/releases.mjs","requested":true}
