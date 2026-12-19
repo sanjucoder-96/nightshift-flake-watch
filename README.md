@@ -47,7 +47,7 @@ npm run replay -- --fixture benchmarks/slugify/missing-reset emptyMap cyrillic
 npm run replay -- --fixture benchmarks/slugify/with-reset emptyMap cyrillic
 ```
 
-This is a controlled mutation of [three upstream tests](benchmarks/slugify/upstream.mjs) under their [MIT license](benchmarks/slugify/LICENSE). The published package passes the control. The [regression test](test/benchmark.test.mjs) checks both variants on every push. The benchmark runs separately from the overnight shifts.
+This is a controlled mutation of [three upstream tests](benchmarks/slugify/upstream.mjs) under their [MIT license](benchmarks/slugify/LICENSE). Both variants use a digit filter in place of the upstream empty character class. Neither filter removes anything from the test input. The published package passes the control. The [regression test](test/benchmark.test.mjs) checks both variants on every push. The benchmark runs separately from the overnight shifts.
 
 ## Overnight results
 

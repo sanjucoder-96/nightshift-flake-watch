@@ -24,7 +24,8 @@ export function run({ clearCache }) {
     emptyMap() {
       slugify.extend({ "ъ": "" });
       assert.equal(slugify("ъяъ"), "ya");
-      assert.equal(slugify("ъяъ", { remove: /[]/g }), "ya");
+      // Exercise a custom filter without removing any of the characters in this input.
+      assert.equal(slugify("ъяъ", { remove: /\d/g }), "ya");
       // The only difference between the two suites is this cache eviction.
       if (clearCache) delete require.cache[require.resolve("slugify")];
       slugify = require("slugify");
