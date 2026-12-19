@@ -96,6 +96,7 @@ test("replay checks both directions and rejects nonexistent pairs before running
   assert.equal(result.forward.observed.delayMs, 0);
   assert.equal(result.forward.reproductions, 2);
   assert.equal(result.reverse, "passed");
+  assert.throws(() => replay(fixture, "--version", "bulkMode"), /two different/);
   assert.throws(() => replay(fixture, "missing", "bulkMode"), /two different/);
   assert.throws(() => replay(fixture, "fastMode", "fastMode"), /two different/);
 });

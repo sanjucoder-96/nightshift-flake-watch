@@ -98,9 +98,12 @@ export function probe(directory, offset = 0) {
 }
 
 // Recheck just one suspected dependency, with a reversed control, in fresh processes.
-export function replay(directory, first, second) {
+export function replay(directory, requestedFirst, requestedSecond) {
   const cases = readCases(directory, !existsSync(join(directory, "test-cases.json")));
-  if (first === second || !cases.includes(first) || !cases.includes(second)) {
+  // Use CLI values only as lookup keys. Child arguments come from the trusted suite.
+  const first = cases.find(name => name === requestedFirst);
+  const second = cases.find(name => name === requestedSecond);
+  if (!first || !second || first === second) {
     throw new Error("Choose two different cases from the selected suite");
   }
   const baseline = [first, second].map(name => {
