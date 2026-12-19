@@ -2,6 +2,11 @@ const byId = (id) => document.getElementById(id);
 const report = JSON.parse(byId("payload").textContent);
 const { cycles, events, startedAt, finishedAt } = report;
 const selectedCycle = byId("cycle");
+const latest = new Map();
+cycles.forEach(({ scan }, index) => latest.set(scan.suite ?? report.id, index));
+const multiple = latest.size > 1;
+const suiteName = name => name === "fixture" ? "Retry policy" : name;
+const visibleCycle = () => cycles[Number(selectedCycle.value)];
 const tabs = document.querySelectorAll("nav button");
 const labels = {
   confirmed: "Reproduced twice", intermittent: "Intermittent", blocked: "Baseline failed",
@@ -48,6 +53,7 @@ function showPair(pair, witness, button) {
   const detail = byId("detail");
   detail.replaceChildren(element("span", labels[pair.status], "pill " + pair.status),
     element("h2", pair.order.join(" → ")));
+  addReverseOrder(detail, pair);
   if (witness) {
     detail.append(element("p", "Both tests passed alone. The second failed twice in this order."));
     const evidence = element("pre", "");
@@ -57,10 +63,11 @@ function showPair(pair, witness, button) {
       evidence.append(element("span", field + "  " + display));
     }
     if (witness.test) detail.append(element("p", witness.test));
-    const current = cycles[Number(selectedCycle.value)];
+    const current = visibleCycle();
     const action = element("button", current.patch ? "Review patch →" : "Review decision →");
     action.onclick = openDecision;
     detail.append(evidence, action);
+    if (byId("original").getAttribute("aria-pressed") === "true") addReplay(detail, current.replayPath, pair.order);
   } else {
     const explanation = {
       passed: "Both tests passed in this order.",
@@ -69,6 +76,43 @@ function showPair(pair, witness, button) {
     };
     detail.append(element("p", explanation[pair.status]));
   }
+}
+
+function addReplay(detail, replayPath, order) {
+  if (!replayPath || !order.every(name => /^[a-zA-Z0-9_][\w.-]*$/.test(name))) return;
+  const command = "npm run replay -- --fixture " + replayPath + " " + order.join(" ");
+  const block = element("details", "", "replay");
+  const copy = element("button", "Copy command");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      copy.textContent = "Copied";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(block.querySelector("pre"));
+      const selection = globalThis.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copy.textContent = "Selected · use Ctrl/Cmd+C";
+    }
+  };
+  block.append(element("summary", "Reproduce this pair"), element("pre", command), copy);
+  detail.append(block);
+}
+
+function addReverseOrder(detail, pair) {
+  const [first, second] = pair.order;
+  const result = byId("candidate").getAttribute("aria-pressed") === "true"
+    ? visibleCycle().verification : visibleCycle().scan;
+  const reverse = result.orders.find(({ order }) => order[0] === second && order[1] === first);
+  const flip = element("button", "⇄  Reverse order · " + labels[reverse.status], "flip");
+  flip.title = reverse.order.join(" → ");
+  flip.onclick = () => {
+    selectedOrder = reverse.order;
+    renderMatrix(result, result === visibleCycle().verification);
+    detail.querySelector(".flip").focus({ preventScroll: true });
+  };
+  detail.append(flip);
 }
 
 function renderMatrix(scan, after = false) {
@@ -173,27 +217,68 @@ function renderFinding({ scan, verification, patch }) {
   byId("category").textContent = (scan.runner ?? "adapter") + "  /  " + (labels[verification.status] ?? verification.status);
   byId("cause").textContent = example ? example.predecessor + " → " + example.victim
     : unstable ? "Investigate unstable tests first" : "No confirmed order dependency";
+  const site = scan.diagnosis?.site;
+  byId("location").textContent = site ? site.filename + " · line " + site.line + "   /   " + (site.statement ?? site.kind) : "";
   const target = patch?.match(/^-\s*return Object\.assign\(([\w$]+),/m)?.[1];
-  byId("reason").textContent = target
+  byId("reason").textContent = scan.diagnosis?.reason ?? (target
     ? "Object.assign writes into " + target + ". The proposed change copies it before applying overrides."
-    : verification.reason ?? "Review the individual results in the matrix below.";
+    : verification.reason ?? "Review the individual results in the matrix below.");
   const action = byId("action");
   action.textContent = patch ? "Review patch →" : "View decision →";
   action.onclick = openDecision;
 }
 
 function renderCycle() {
-  const cycle = cycles[Number(selectedCycle.value)];
+  const cycle = visibleCycle();
   const { scan, verification, note } = cycle;
   const first = scan.witnesses[0];
   selectedOrder = first && [first.predecessor, first.victim];
   renderFinding(cycle);
+  if (multiple) {
+    const shown = scan.suite;
+    byId("category").textContent = suiteName(shown) + "  /  " + labels[verification.status];
+    for (const button of byId("suites").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.suite === shown));
+    }
+    byId("headline").textContent = "Morning report";
+    const snapshots = [...latest.values()].map(index => cycles[index]);
+    const count = snapshots.reduce((sum, entry) => sum + entry.scan.witnesses.length, 0);
+    const fixed = snapshots.filter(entry => entry.verification.status === "verified").length;
+    byId("summary").textContent = count + " failing orders across " + latest.size + " suites · " +
+      fixed + " verified " + (fixed === 1 ? "patch" : "patches");
+  }
   byId("note").textContent = note;
   byId("compare").hidden = !verification.orders;
   byId("original").onclick = () => renderMatrix(scan);
   byId("candidate").onclick = () => renderMatrix(verification, true);
   renderMatrix(scan);
   renderPatch(cycle);
+}
+
+function renderPortfolio() {
+  if (!multiple) return;
+  byId("portfolio").hidden = false;
+  byId("scope").textContent = "Latest scan per suite";
+  for (const [name, index] of latest) {
+    const { scan, verification } = cycles[index];
+    const button = element("button", "", "suite");
+    button.dataset.suite = name;
+    const row = element("span", "", "bar");
+    row.append(element("strong", suiteName(name)), element("span", labels[verification.status], "badge " + verification.status));
+    const track = element("span", "", "track");
+    track.setAttribute("aria-hidden", "true");
+    for (const pair of scan.orders.slice(0, 48)) track.append(element("span", "", pair.status));
+    if (scan.orders.length > 48) track.hidden = true;
+    const count = scan.witnesses.length;
+    const result = verification.status === "verified" ? " → 0" : "";
+    button.append(row, track, element("span", count + result + " failing · " + scan.pairsChecked + " orders", "counts"));
+    button.onclick = () => {
+      selectedCycle.value = String(index);
+      renderCycle();
+      selectTab("orders");
+    };
+    byId("suites").append(button);
+  }
 }
 
 function initialize() {
@@ -233,8 +318,11 @@ function initialize() {
   byId("log").onclick = () => saveFile("events.jsonl", events.map((row) => JSON.stringify(row)).join("\n") + "\n");
   for (const tab of tabs) tab.onclick = () => selectTab(tab.dataset.view);
   for (let index = cycles.length - 1; index >= 0; index--) {
-    selectedCycle.add(new Option("Scan " + (index + 1), String(index)));
+    const name = multiple ? " · " + suiteName(cycles[index].scan.suite) : "";
+    selectedCycle.add(new Option("Scan " + (index + 1) + name, String(index)));
   }
+  renderPortfolio();
+  if (multiple) selectedCycle.value = String(latest.values().next().value);
   selectedCycle.onchange = renderCycle;
   renderCycle();
   selectTab("orders");

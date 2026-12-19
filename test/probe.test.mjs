@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { probe } from "../src/probe.mjs";
+import { probe, replay } from "../src/probe.mjs";
 
 const fixture = fileURLToPath(new URL("../fixture", import.meta.url));
 
@@ -88,4 +88,14 @@ test("empty and skipped files cannot provide a passing baseline", context => {
     writeFileSync(join(sample, name + ".test.mjs"), 'import { test } from "node:test"; test.skip("pending", () => {});');
   }
   assert.throws(() => probe(sample), /runnable node:test/);
+});
+
+test("replay checks both directions and rejects nonexistent pairs before running", () => {
+  const result = replay(fixture, "fastMode", "productionDefaults");
+  assert.equal(result.baseline.every(item => item.passed), true);
+  assert.equal(result.forward.observed.delayMs, 0);
+  assert.equal(result.forward.reproductions, 2);
+  assert.equal(result.reverse, "passed");
+  assert.throws(() => replay(fixture, "missing", "bulkMode"), /two different/);
+  assert.throws(() => replay(fixture, "fastMode", "fastMode"), /two different/);
 });

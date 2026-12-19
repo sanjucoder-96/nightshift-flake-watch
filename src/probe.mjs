@@ -96,3 +96,19 @@ export function probe(directory, offset = 0) {
     pairsChecked: pairs.length, witnesses, orders
   };
 }
+
+// Recheck just one suspected dependency, with a reversed control, in fresh processes.
+export function replay(directory, first, second) {
+  const cases = readCases(directory, !existsSync(join(directory, "test-cases.json")));
+  if (first === second || !cases.includes(first) || !cases.includes(second)) {
+    throw new Error("Choose two different cases from the selected suite");
+  }
+  const baseline = [first, second].map(name => {
+    const attempts = [executeOrder(directory, [name])[0], executeOrder(directory, [name])[0]];
+    return { name, passed: attempts.every(row => row.passed) };
+  });
+  const stable = new Set(baseline.filter(row => row.passed).map(row => row.name));
+  const forward = checkPair(directory, [first, second], stable);
+  const reverse = checkPair(directory, [second, first], stable);
+  return { baseline, forward, reverse };
+}

@@ -33,5 +33,5 @@ for (const [index, suite] of suites.entries()) {
   }
   logEvent(log, "scan-finished", { suite: scan.suite, pairsChecked: scan.pairsChecked, confirmed: scan.witnesses.length });
 }
-writeReport(directory, id, { startedAt, finishedAt: Date.now(), completed: suites.length });
+writeReport(directory, id, { startedAt, finishedAt: Date.now(), completed: suites.length, fixtures: suites });
 console.log(join(directory, "report.html"));
