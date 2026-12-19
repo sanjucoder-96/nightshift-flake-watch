@@ -4,44 +4,31 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { readJson, writeAtomic } from "./artifacts.mjs";
+import { findTarget } from "./mutations.mjs";
 import { probe } from "./probe.mjs";
 
 const promisifyExec = promisify(execFile);
 const instructionsFile = fileURLToPath(new URL("./repair-instructions.txt", import.meta.url));
-const assign = /^(\s*)return Object\.assign\(([a-zA-Z_$][\w$]*), *([a-zA-Z_$][\w$]*)\);$/;
 
-export function suspectLine(fixture) {
+export function describeTarget(fixture) {
   const target = findTarget(fixture);
-  return target && target.lines[target.index].trim();
+  if (!target) return null;
+  const { filename, index, lines, kind, receiver, reason } = target;
+  return { filename, line: index + 1, statement: lines[index].trim(), kind, receiver, reason };
 }
 
-function findTarget(fixture) {
-  if (!fs.existsSync(path.join(fixture, "test-cases.json"))) return null;
-  let target;
-  for (const file of fs.readdirSync(fixture, { withFileTypes: true })) {
-    if (!file.isFile()) return null;
-    if (!file.name.endsWith(".mjs") || file.name === "cases.mjs") continue;
-    if (!/^[\w.-]+$/.test(file.name)) return null;
-    const source = fs.readFileSync(path.join(fixture, file.name), "utf8");
-    if (!source.endsWith("\n")) continue;
-    const lines = source.slice(0, -1).split("\n");
-    for (const [index, line] of lines.entries()) {
-      const match = line.match(assign);
-      if (!match) continue;
-      if (target) return null;
-      const [, indent, firstIdentifier, secondIdentifier] = match;
-      target = { filename: file.name, lines, index, indent, firstIdentifier, secondIdentifier };
-    }
-  }
-  return target;
+function patchPath(fixture, filename) {
+  const relative = path.relative(fileURLToPath(new URL("..", import.meta.url)), fixture);
+  const prefix = /^examples\/[\w-]+$/.test(relative) ? relative : path.basename(fixture);
+  return (/^[\w-]+$/.test(prefix) || prefix.startsWith("examples/")) ? prefix + "/" + filename : filename;
 }
 
 async function requestEdit(target, directory, witness, analysis) {
   const { filename, lines, index } = target;
   const tirionBin = process.env.TIRION_BIN || "tirion";
   const prompt = [
-    "Fix the Object.assign call in " + filename + " to prevent shared defaults leaking across tests.",
-    "Preserve both identifiers and return only the corrected JavaScript return statement ending in a semicolon.",
+    "Prevent shared-state mutation in " + filename + ". " + target.reason,
+    "Preserve all identifiers and return only the corrected JavaScript return statement ending in a semicolon.",
     "Evidence: " + JSON.stringify(witness),
     "Triage: " + analysis,
     "Current line: " + lines[index].trim()
@@ -70,7 +57,7 @@ async function requestEdit(target, directory, witness, analysis) {
     throw new Error("Tirion failed (" + (error.signal ?? error.code) + "). Check the CLI and local model settings.", { cause: error });
   }
   const answer = result.stdout.trim().replace(/^\x60{3}(?:javascript|js)?\n/, "").replace(/\n\x60{3}$/, "");
-  const expected = "return Object.assign({}, " + target.firstIdentifier + ", " + target.secondIdentifier + ");";
+  const { expected } = target;
   if (answer.includes("\n") || answer.replaceAll(" ", "") !== expected.replaceAll(" ", "")) return null;
   return expected;
 }
@@ -85,19 +72,24 @@ function createCandidate(fixture, directory, target, decision) {
 
   const context = lines.map((line) => " " + line);
   context.splice(index, 1, "-" + lines[index], "+" + edited[index]);
+  const sourcePath = patchPath(fixture, filename);
   const diff = [
-    "--- a/fixture/" + filename, "+++ b/fixture/" + filename,
+    "--- a/" + sourcePath, "+++ b/" + sourcePath,
     "@@ -1," + lines.length + " +1," + lines.length + " @@", ...context, ""
   ];
   writeAtomic(path.join(directory, "candidate.patch"), diff.join("\n"));
-  return { status: "candidate", patch: "candidate.patch", filename, decision };
+  return { status: "candidate", patch: "candidate.patch", filename, decision, kind: target.kind, sourcePath };
 }
 
-export async function proposeRepair(fixture, directory, witness, analysis) {
+export async function proposeRepair(fixture, directory, witness, analysis, site) {
   const previousProposalPath = path.join(directory, "proposal.json");
   const saved = readJson(previousProposalPath);
   if (saved) return saved;
   const target = findTarget(fixture);
+  if (site && (!target || target.filename !== site.filename || target.index + 1 !== site.line ||
+      target.lines[target.index].trim() !== site.statement)) {
+    return { status: "needs-review", reason: "The repair site changed since the scan. Scan again." };
+  }
   const decision = target && await requestEdit(target, directory, witness, analysis);
   const proposal = decision
     ? { ...createCandidate(fixture, directory, target, decision), requested: true }
@@ -114,7 +106,12 @@ export function verifyRepair(directory, proposal) {
   }
 
   const candidateDir = path.join(directory, "candidate");
-  const probeResult = probe(candidateDir);
+  let probeResult;
+  try {
+    probeResult = probe(candidateDir);
+  } catch {
+    return { status: "failed", patch: proposal.patch, reason: "The edited suite did not complete. Inspect the candidate in isolation." };
+  }
   const passed = !probeResult.persistentFailures.length &&
     !probeResult.witnesses.length && !probeResult.intermittent.length;
   return { ...probeResult, patch: proposal.patch, status: passed ? "verified" : "failed" };

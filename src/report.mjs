@@ -9,7 +9,7 @@ function readAsset(name) {
 // Keep the raw agent draft in handoff.json. Render measured outcomes in both reports.
 export function reportNote(verification, draft) {
   if (verification.status !== "verified") return draft;
-  const advice = /\b(shared|mutation|isolation|mutates?)\b/i.test(draft)
+  const advice = /\b(contract|shared|mutation|isolation|mutates?)\b/i.test(draft)
     ? "Check that callers do not rely on mutating the original object."
     : "Add the failing order to your regression tests before applying the patch.";
   return "The patch was tested on a disposable copy. The source is unchanged. " + advice;

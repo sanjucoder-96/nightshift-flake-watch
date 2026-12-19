@@ -1,18 +1,19 @@
 import { execFileSync } from "node:child_process";
 import { withFileLock } from "@future-agi/omega-core";
 import { existsSync, mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { logEvent, readJson, writeAtomic } from "./artifacts.mjs";
 import { writeReport } from "./report.mjs";
+import { advanceShift, scheduledSuite, selectSuites } from "./rotation.mjs";
 import { runCycle } from "./workflow.mjs";
 
 const { values } = parseArgs({
   options: {
     id: { type: "string" },
-    fixture: { type: "string" },
+    fixture: { type: "string", multiple: true },
     minutes: { type: "string", default: "360" },
     "interval-minutes": { type: "string", default: "15" },
   }
@@ -25,7 +26,6 @@ if (minutes > 10080 || interval > 10080 || !values.minutes.trim() || !Number.isF
 }
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = resolve(values.fixture ?? join(root, "fixture"));
 const id = values.id ?? new Date().toISOString().replace(/[:.]/g, "-");
 if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(id)) throw new Error("Invalid run ID");
 const directory = join(root, "runs", id);
@@ -51,13 +51,13 @@ await withFileLock(join(directory, "shift.lock"), async () => {
   const state = prior ?? {
     startedAt,
     revision: sourceRevision(),
-    fixture,
+    fixtures: [],
     deadline: startedAt + minutes * 60_000,
     interval: interval * 60_000,
     completed: 0,
     nextAt: startedAt
   };
-  if (prior && values.fixture && fixture !== state.fixture) throw new Error("Run ID belongs to another fixture");
+  state.fixtures = selectSuites(values.fixture, prior, join(root, "fixture"));
   if (!prior) writeAtomic(stateFile, JSON.stringify(state));
   if (!state.finishedAt) {
     logEvent(logFile, prior ? "shift-resumed" : "shift-started", {
@@ -84,17 +84,15 @@ await withFileLock(join(directory, "shift.lock"), async () => {
       const outputFile = join(cycleDirectory, "handoff.json");
       const savedOutput = readJson(outputFile);
       if (!savedOutput) {
-        logEvent(logFile, "cycle-started", { cycle });
+        const task = scheduledSuite(state.fixtures, state.completed);
+        logEvent(logFile, "cycle-started", { cycle, suite: task.suite });
         const note = await runCycle({
-          fixture: state.fixture, revision: state.revision, directory: cycleDirectory, logFile, offset: cycle - 1,
+          ...task, revision: state.revision, directory: cycleDirectory, logFile,
         });
         writeAtomic(outputFile, JSON.stringify({ note }));
         logEvent(logFile, "cycle-finished", { cycle });
       }
-      state.completed = cycle;
-      const now = Date.now();
-      if (now >= state.deadline) state.finishedAt = now;
-      state.nextAt = Math.min(state.deadline, now + state.interval);
+      advanceShift(state, Date.now());
       writeAtomic(stateFile, JSON.stringify(state));
       if (!state.finishedAt) writeReport(directory, id, state);
     } while (!state.finishedAt);

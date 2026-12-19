@@ -5,7 +5,8 @@ import {
 } from "@future-agi/omega-core";
 import { readQualityGate, revisionGate } from "./quality.mjs";
 import { probe } from "./probe.mjs";
-import { proposeRepair, suspectLine, verifyRepair } from "./repair.mjs";
+import { diagnose } from "./diagnosis.mjs";
+import { proposeRepair, verifyRepair } from "./repair.mjs";
 import { writeAtomic, readJson, logEvent } from "./artifacts.mjs";
 
 function buildWorkflow() {
@@ -20,7 +21,7 @@ function buildWorkflow() {
   const triageSpec = {
     id: "triage",
     name: "Triage",
-    instructions: "Use only the evidence. If suspectLine is present, explain the shared target and suggest a fresh object. Otherwise identify the observed order dependency and suggest inspecting shared state without assuming a mutation mechanism. At most 35 words.",
+    instructions: "Explain the failure in one sentence using the exact receiver and statement in diagnosis.site. Name the predecessor and victim. For a library call, state a hypothesis only. If no site exists, describe the observation without guessing a cause. Do not invent variables.",
     model: model.id,
     tools: []
   };
@@ -28,7 +29,7 @@ function buildWorkflow() {
   const handoffSpec = {
     id: "handoff",
     name: "Handoff",
-    instructions: "Write a two-sentence morning note for a developer. Report only supplied facts. For needs-review, state no edit was made. If verified mention the local patch needs human review. Never claim a merge or a SonarQube pass.",
+    instructions: "Choose the most useful review step from the evidence. For a verified patch answer only CONTRACT if the caller might expect mutation, or REGRESSION if the observed order needs a regression test. For other results answer only ISOLATION. Do not claim a change or merge.",
     model: model.id,
     tools: []
   };
@@ -57,7 +58,7 @@ function compactEvidence(scan) {
   };
 }
 
-function buildTools({ fixture, directory, logFile, offset, revision }) {
+function buildTools({ fixture, directory, logFile, offset, revision, suite }) {
   const scanFile = join(directory, "scan.json");
   const tools = new ToolRegistry();
   tools.register(tool({
@@ -66,8 +67,10 @@ function buildTools({ fixture, directory, logFile, offset, revision }) {
     inputSchema: {},
     execute() {
       const result = readJson(scanFile) ?? probe(fixture, offset);
+      result.suite = suite;
+      result.diagnosis ??= diagnose(fixture, result);
       writeAtomic(scanFile, JSON.stringify(result));
-      const evidence = { ...compactEvidence(result), suspectLine: result.runner === "node:test" ? null : suspectLine(fixture) };
+      const evidence = { ...compactEvidence(result), diagnosis: result.diagnosis };
       logEvent(logFile, "scan-finished", evidence);
       return { summary: JSON.stringify(evidence) };
     }
@@ -84,16 +87,18 @@ function buildTools({ fixture, directory, logFile, offset, revision }) {
       const { SONAR_PROJECT_KEY: project, SONAR_GITHUB_REPO: repo } = process.env;
       const gate = project && repo ? await revisionGate(project, repo, revision) : await readQualityGate(project);
       logEvent(logFile, "sonarqube", gate);
-      const proposal = witness
-        ? await proposeRepair(fixture, directory, witness, analysis)
-        : { status: "no-candidate" };
+      const diagnosis = scan.diagnosis ?? diagnose(fixture, scan);
+      const proposal = diagnosis.action === "propose"
+        ? await proposeRepair(fixture, directory, witness, analysis, diagnosis.site)
+        : { status: diagnosis.action, reason: diagnosis.reason };
+      writeAtomic(join(directory, "proposal.json"), JSON.stringify(proposal));
       logEvent(logFile, proposal.requested ? "tirion-review" : "repair-skipped", {
         status: proposal.status, decision: proposal.decision, reason: proposal.reason
       });
       const verification = { ...verifyRepair(directory, proposal), gate };
       writeAtomic(join(directory, "verification.json"), JSON.stringify(verification));
       const result = {
-        analysis, scan: compactEvidence(scan), status: verification.status,
+        analysis, scan: compactEvidence(scan), diagnosis, status: verification.status,
         retestedOrders: verification.pairsChecked, remaining: verification.witnesses?.length,
         mainQualityGate: gate.status
       };
@@ -138,9 +143,10 @@ export function handoffNote(directory, draft) {
   const { status } = readJson(join(directory, "verification.json"));
   if (status === "verified") return draft;
   if (status === "failed") return "The proposed edit failed verification. Do not apply it.";
-  const { witnesses } = readJson(join(directory, "scan.json"));
+  const { witnesses, diagnosis } = readJson(join(directory, "scan.json"));
   if (!witnesses.length) return "No order dependency was confirmed. No patch was created.";
   const { predecessor, victim } = witnesses[0];
+  if (diagnosis?.site) return victim + " failed twice after " + predecessor + ". " + diagnosis.reason + " No patch was created.";
   return victim + " passed alone and failed twice after " + predecessor +
     ". Check which settings the first test leaves behind. No patch was created.";
 }
