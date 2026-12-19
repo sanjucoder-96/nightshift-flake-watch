@@ -173,7 +173,7 @@ function renderGate(section, gate) {
     section.append(element("p", metric.metricKey + " · " + metric.actualValue, "failed"));
   }
   if (gate?.project) {
-    const dashboard = element("a", "Open SonarQube ↗");
+    const dashboard = element("a", "Open SonarQube");
     dashboard.href = "https://sonarcloud.io/project/overview?id=" + encodeURIComponent(gate.project);
     dashboard.target = "_blank";
     dashboard.rel = "noreferrer";
@@ -281,6 +281,81 @@ function renderPortfolio() {
   }
 }
 
+function addRecording() {
+  const audio = document.querySelector("#briefing audio");
+  const listen = byId("listen");
+  const transcript = byId("transcript");
+  audio.src = "data:audio/mpeg;base64," + report.recording.mp3;
+  transcript.textContent = report.recording.text;
+  const reveal = byId("read");
+  reveal.hidden = false;
+  reveal.onclick = () => {
+    transcript.hidden = !transcript.hidden;
+    reveal.setAttribute("aria-expanded", String(!transcript.hidden));
+  };
+  listen.hidden = false;
+  listen.onclick = async () => {
+    if (!audio.paused) {
+      audio.pause();
+      return;
+    }
+    transcript.hidden = false;
+    reveal.setAttribute("aria-expanded", "true");
+    try {
+      await audio.play();
+    } catch {
+      listen.textContent = "Audio unavailable";
+      listen.disabled = true;
+    }
+  };
+  audio.onplaying = () => { listen.textContent = "Pause"; };
+  audio.onpause = () => { listen.textContent = "Listen"; };
+}
+
+function decisionRow(index) {
+  const { scan, verification, note } = cycles[index];
+  const held = verification.gate?.project && verification.gate.status !== "OK";
+  const message = held ? "Download held by the project gate." : verification.reason ?? note;
+  const button = element("button", "", "decision");
+  const name = suiteName(scan.suite ?? report.id);
+  const badge = held ? "needs-review" : verification.status;
+  button.append(element("strong", name), element("span", message),
+    element("span", labels[badge] ?? badge, "badge " + badge), element("b", "Scan " + (index + 1) + " →"));
+  button.onclick = () => {
+    selectedCycle.value = String(index);
+    renderCycle();
+    openDecision();
+    document.querySelector('[data-view="repair"]').focus({ preventScroll: true });
+  };
+  return button;
+}
+
+function renderBriefing() {
+  const queue = new Map();
+  cycles.forEach(({ scan, verification, patch }, i) => {
+    if (verification.status === "no-candidate") return;
+    const key = [scan.suite, verification.status, verification.gate?.status, patch, verification.reason];
+    queue.set(JSON.stringify(key), i);
+  });
+  if (!queue.size) return;
+  byId("briefing").hidden = false;
+  const { orders, retests, holds } = report.counts;
+  byId("queueTitle").textContent = "Review queue · " + queue.size + (queue.size === 1 ? " decision" : " decisions");
+  byId("overview").textContent = [
+    orders + " orders checked", retests + " patched retests passed",
+    holds + (holds === 1 ? " scan held for review" : " scans held for review")
+  ].join("  ·  ");
+  const panel = byId("decisions");
+  const toggle = byId("inbox");
+  for (const index of queue.values()) panel.append(decisionRow(index));
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    toggle.textContent = panel.hidden ? "Show decisions ↓" : "Hide decisions ↑";
+  };
+  if (report.recording) addRecording();
+}
+
 function initialize() {
   const start = new Date(startedAt);
   byId("date").textContent = start.toLocaleDateString("en-GB", {
@@ -321,6 +396,7 @@ function initialize() {
     const name = multiple ? " · " + suiteName(cycles[index].scan.suite) : "";
     selectedCycle.add(new Option("Scan " + (index + 1) + name, String(index)));
   }
+  renderBriefing();
   renderPortfolio();
   if (multiple) selectedCycle.value = String(latest.values().next().value);
   selectedCycle.onchange = renderCycle;

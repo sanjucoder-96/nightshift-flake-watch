@@ -16,6 +16,19 @@
     <div class="sky" aria-hidden="true"><div class="orb"></div><div class="ridge"></div></div>
     <div class="heroText"><div id="date" class="label"></div><h1 id="headline">Morning report</h1><p id="summary"></p></div>
   </div>
+  <section id="briefing" hidden aria-label="Morning briefing">
+    <div class="bar briefHead">
+      <div><h2 id="queueTitle">Review queue</h2><p id="overview"></p></div>
+      <div class="briefButtons">
+        <audio preload="none"></audio>
+        <button id="listen" hidden>Listen</button>
+        <button id="read" aria-expanded="false" aria-controls="transcript" hidden>Transcript</button>
+        <button id="inbox" aria-expanded="false" aria-controls="decisions">Show decisions ↓</button>
+      </div>
+    </div>
+    <p id="transcript" hidden></p>
+    <div id="decisions" hidden></div>
+  </section>
   <section id="portfolio" hidden aria-label="Suites">
     <div class="bar"><h2>Test suites</h2><span id="scope"></span></div>
     <div id="suites"></div>

@@ -1,0 +1,26 @@
+{
+  "source": "Selected lines from Tirion Build output. Times record when each line completed in the text stream.",
+  "provider": "llamacpp",
+  "model": "qwen3-4b",
+  "mode": "build",
+  "start": "2026-12-17T17:44:35.654+00:00",
+  "workflow": [
+    {
+      "timestamp": "2026-12-17T17:48:50.410+00:00",
+      "line": "toolStep(\"scan\", \"scan\", { arguments: {} }),"
+    },
+    {
+      "timestamp": "2026-12-17T17:48:55.589+00:00",
+      "line": "agentStep(\"triage\", triageSpec, { input: \"Scan evidence: {{nodes.scan.content.summary}}\" }),"
+    },
+    {
+      "timestamp": "2026-12-17T17:49:01.970+00:00",
+      "line": "toolStep(\"repair\", \"repair\", { arguments: { analysis: \"{{nodes.triage.content}}\" } }),"
+    },
+    {
+      "timestamp": "2026-12-17T17:49:08.203+00:00",
+      "line": "agentStep(\"handoff\", handoffSpec, { input: \"Evidence and repair verification: {{nodes.repair.content.summary}}\" }),"
+    }
+  ],
+  "end": "2026-12-17T17:51:50.670+00:00"
+}

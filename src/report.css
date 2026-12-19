@@ -159,3 +159,25 @@ footer { font: 12px var(--code); padding: 26px 0; overflow-wrap: anywhere; }
   #matrix th { max-width: 115px; }
   #matrix th:not(:first-child) { writing-mode: vertical-rl; text-align: left; vertical-align: bottom; padding: 6px; }
 }
+#briefing { background: white; border: 1px solid var(--line); border-radius: 15px; padding: 16px 20px; }
+#briefing h2 { font-size: 18px; line-height: 1.35; }
+#overview, #transcript { color: var(--muted); font-size: 14px; }
+.briefHead, .briefButtons { flex-wrap: wrap; gap: 10px; }
+.briefButtons { display: flex; flex-wrap: wrap; }
+.briefButtons button { font-weight: 600; font-size: 14px; }
+#listen { background: #f0edff; color: #4630b7; border-color: transparent; }
+#inbox { background: var(--ink); color: white; }
+#transcript { padding-top: 12px; }
+#decisions { margin-top: 12px; }
+.decision { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 13px 4px; text-align: left; width: 100%; display: grid; align-items: center; grid-template-columns: 14% 1fr 130px 95px; gap: 14px; font-size: 14px; overflow-wrap: anywhere; }
+.decision:hover { background: #f6f4ff; }
+.decision .badge { justify-self: start; }
+.decision b { color: var(--purple); text-align: right; }
+@media(max-width:760px) {
+  #briefing { padding: 13px; }
+  .briefButtons { gap: 6px; }
+  .briefButtons button { padding: 8px; font-size: 12px; }
+  .decision { grid-template-columns: 1fr auto; gap: 6px; }
+  .decision span:first-of-type { grid-column: 1 / -1; grid-row: 2; }
+  .decision b { grid-column: 1 / -1; text-align: left; }
+}

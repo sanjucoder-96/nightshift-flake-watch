@@ -1,0 +1,6 @@
+> node scripts/recovery.mjs demo-recovery
+Stopping PID 34002 with SIGKILL during repair
+Saved steps: input, scan, triage
+Restarting from: repair
+Restarted process 34425
+PASS: restart completed the shift without repeating the saved scan

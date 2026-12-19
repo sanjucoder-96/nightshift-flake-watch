@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
+import { morningCounts } from "./morning-counts.mjs";
 import { readJson, writeAtomic } from "./artifacts.mjs";
 
 function readAsset(name) {
@@ -61,9 +62,15 @@ export function writeReport(directory, id, state) {
     lines.push(`| [${n}](cycle-${n}/scan.json) | ${name} | ${scan.pairsChecked} | ${scan.witnesses.length} | ${scan.intermittent.length} | [${verification.status}](cycle-${n}/verification.json) |`);
   });
   writeAtomic(join(directory, "morning-report.md"), lines.join("\n") + "\n");
-  const data = JSON.stringify({ id, startedAt, finishedAt, cycles, events }).replaceAll("<", "\\u003c");
-  const html = readAsset("report.html").replace("/* STYLE */", () => readAsset("report.css"))
+  const html = renderReport({ id, startedAt, finishedAt, cycles, events });
+  writeAtomic(join(directory, "report.html"), html);
+}
+
+// An optional recording belongs to this export only. Never reuse it on another shift.
+export function renderReport(payload, recording) {
+  const counts = morningCounts(payload.cycles);
+  const data = JSON.stringify({ ...payload, counts, recording }).replaceAll("<", "\\u003c");
+  return readAsset("report.html").replace("/* STYLE */", () => readAsset("report.css"))
     .replace("/* CLIENT */", () => readAsset("report-client.js"))
     .replace("/* DATA */", () => data);
-  writeAtomic(join(directory, "report.html"), html);
 }

@@ -2,9 +2,19 @@
 
 A test fails in CI and passes on rerun. **Which test ran right before it?** Flake Watch reproduces the order, finds a possible source of shared state and checks a proposed change on a disposable copy. A morning report shows what broke, what the edit fixed and which decisions still need a developer.
 
-[Watch the narrated demo (2m 16s)](docs/flake-watch.mp4) · [Download the interactive report](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/runs/cross-suite/report.html) · [Six-hour four-suite run](#six-hour-four-suite-run) · [Run log](runs/rotating-retry/events.jsonl) · [Recovery drill](runs/recovery-release/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
+[Watch the narrated demo (2m 42s)](docs/flake-watch.mp4) · [Download the morning report with audio](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/docs/morning-report.html) · [Six-hour four-suite run](#six-hour-four-suite-run) · [Run log](runs/rotating-retry/events.jsonl) · [Recovery drill](runs/demo-recovery/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
 
-![Four suites with individual results and a reversible test order](docs/report.png)
+![Four suites, two proposed patches and a review queue](docs/report.png)
+
+## Start with the handoff
+
+Open the [downloaded HTML file](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/docs/morning-report.html) in a browser. The report works offline. Select **Listen** for a short voice note and transcript, or **Show decisions** to see five items from 84 scans.
+
+- **Scans 81 and 82** show the two edits. Compare the before and after matrices, then inspect the diff. Both patches need human review.
+- **Scan 54** shows why Flake Watch withheld a retry-policy edit even though a later scan succeeded.
+- **Scans 83 and 84** flag a global locale and a shared character map. Both need isolation decisions from the developer.
+
+The queue groups repeat decisions and opens the latest matching scan. The scan selector and timeline keep the full history. The audio was recorded specifically for this export. Fresh reports generate their own counts and review queue without reusing this recording.
 
 ## Reproduce the problem
 
@@ -16,7 +26,7 @@ npm run showcase
 npm run replay -- --fixture examples/semver versionOrder latestBackport
 ```
 
-The showcase prints the path to an offline report. The replay runs each case alone and both orders in fresh processes. Try **Reverse order** in the [recorded report](runs/cross-suite/report.html) to compare the same two tests. **Reproduce this pair** gives you the matching command for project-local suites. Only a live shift requests repairs.
+The showcase prints the path to an offline report. The replay runs each case alone and both orders in fresh processes. Try **Reverse order** in the morning report to compare the same two tests. **Reproduce this pair** gives you the matching command for project-local suites. Only a live shift requests repairs.
 
 ## Four suites, two repair decisions
 
@@ -69,7 +79,7 @@ Tirion returned a [copy before sorting](runs/rotating-retry/cycle-81/candidate.p
 
 Run `npm run verify -- rotating-retry` for the continuity check and per-suite totals. The [raw handoff](runs/rotating-retry/cycle-81/handoff.json) for a verified edit can be as terse as `ISOLATION`. Agent explanations can also misidentify which caller changed a value. Check the actual diff and test matrix before applying either edit. All 84 gate readings refer to [one passing SonarQube analysis](https://github.com/sanjucoder-96/nightshift-flake-watch/runs/155626166277) of the recorded commit. A proposed patch needs its own review and CI.
 
-These totals cover only `rotating-retry`. An interrupted attempt was excluded. The demo shows the separate short four-suite run, the earlier overnight run below and a recovery drill.
+These totals cover only `rotating-retry`. An interrupted attempt was excluded. The demo shows this four-suite shift, a separate recovery drill and the controlled slugify benchmark. The [original HTML](runs/rotating-retry/report.html) is unchanged. The [narrated edition](docs/morning-report.html) reads the same 84 cycles and 1,178 events.
 
 ## Earlier overnight run with one suite
 
@@ -137,7 +147,13 @@ After completion, run `npm run verify -- overnight`. The audit checks timestamps
 3. Tirion receives the observed failure, diagnosis and source statement. The verifier accepts only a supported one-line edit with the original identifiers and comparator. It builds the patch from the validated rule, then runs the full test matrix in a copy. A missing site, ambiguous match or unstable baseline prevents the edit.
 4. The Omega handoff agent recommends a review step. The report uses measured outcomes for the verdict. A model recommendation can be wrong. The original suite stays intact, and a developer reviews every patch.
 
-The workflow checkpoints to disk at every Omega superstep. The [recovery drill](runs/recovery-release/supervisor.txt) sends SIGKILL once the repair step begins. It checks the saved next step, starts another process and asserts that the scan ran exactly once. An in-flight step can retry. Completed steps are restored from the checkpoint.
+The workflow checkpoints to disk at every Omega superstep. The [recorded recovery drill](runs/demo-recovery/supervisor.txt) sends SIGKILL once the repair step begins. It checks the saved next step, starts another process and asserts that the scan ran exactly once. An in-flight step can retry. Completed steps are restored from the checkpoint.
+
+## Follow the demo evidence
+
+1. **Build.** The [Tirion stream excerpt](docs/tirion-build.json) shows the original generated workflow steps in order. Compare them with [the running workflow](src/workflow.mjs).
+2. **Recovery.** The [supervisor output](runs/demo-recovery/supervisor.txt) records the process change. The [event log](runs/demo-recovery/events.jsonl) contains one completed scan and a resume at repair. All [six retests](runs/demo-recovery/cycle-1/verification.json) passed. This separate drill on `c87b06e` contributes no time to the six-hour shift.
+3. **Quality gate.** [SonarQube flagged an empty character class](https://github.com/sanjucoder-96/nightshift-flake-watch/actions/runs/50487050533) in the benchmark. The [filter change](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/6130266c3d237e4911f715a58c9b1fd8365e5540) kept both control results intact. [The next gate passed](https://github.com/sanjucoder-96/nightshift-flake-watch/actions/runs/50487149827).
 
 ## Inspect the evidence
 
@@ -179,6 +195,6 @@ The short four-suite run used `7129f1e`. The earlier recovery and single-package
 
 ## Build tools
 
-Tirion generated drafts of the Omega workflow, repair module, array rules and slugify cases using a local llama.cpp model. The slugify cases were converted to native Node tests. Additional AI coding assistance supported the scanner, integration fixes, tests, report and demo tooling. Omega runs the two live agents and handles workflow recovery. The checkpoint design follows [Omega cookbook 39](https://docs.futureagi.com/docs/omega/cookbook/39-crash-safe-workflow/).
+Tirion generated drafts of the Omega workflow, repair module, array rules, morning report counts and slugify cases using a local llama.cpp model. The slugify cases were converted to native Node tests. Additional AI coding assistance supported the scanner, integration fixes, tests, report and demo tooling. Omega runs the two live agents and handles workflow recovery. The checkpoint design follows [Omega cookbook 39](https://docs.futureagi.com/docs/omega/cookbook/39-crash-safe-workflow/).
 
-The demo uses local synthetic narration from [Piper’s LJSpeech voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high). It includes selectable English captions.
+The demo uses local synthetic narration from [Piper’s LJSpeech voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high). It includes selectable English captions. The recorded build stream, workflow events and recovery output are condensed for time. The report voice note uses the same synthetic voice.
