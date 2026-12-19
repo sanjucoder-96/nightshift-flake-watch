@@ -1,0 +1,1 @@
+{"status":"needs-review","reason":"Check the process-wide character map. Isolate the extension in another process or use a fresh module instance.","gate":{"project":"sanjucoder-96_nightshift-flake-watch","revision":"7129f1e371eb3d3693191be1dbe5425eaa10e575","source":"GitHub Checks","status":"OK","checkId":155622479497,"title":"Quality Gate passed"}}

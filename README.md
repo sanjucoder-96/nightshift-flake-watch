@@ -1,10 +1,35 @@
 # Flake Watch
 
-A JavaScript test passes alone. Another test runs first and suddenly the same assertion fails. Flake Watch finds a repeatable two-test failure, then hands you a morning report with the failing order, the assertion, and a patch only when it can check the edit.
+A test fails in CI and passes on rerun. **Which test ran right before it?** Flake Watch reproduces the order, finds a possible source of shared state and checks a proposed change on a disposable copy. A morning report shows what broke, what the edit fixed and which decisions still need a developer.
 
-[Demo · 1m 48s](docs/flake-watch.mp4) · [Overnight report](runs/release-shift/morning-report.md) · [Recovery log](runs/recovery-release/events.jsonl) · [Manual review](runs/slugify-verified-gate/morning-report.md) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
+[Watch the narrated demo (2m 16s)](docs/flake-watch.mp4) · [Download the interactive report](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/runs/cross-suite/report.html) · [Overnight log](runs/release-shift/events.jsonl) · [Recovery drill](runs/recovery-release/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
 
-![Morning report showing the reproduced failures](docs/report.png)
+![Four suites with individual results and a reversible test order](docs/report.png)
+
+## Reproduce the problem
+
+Use Node.js 22.18 or newer. No model or account is needed for these commands.
+
+```sh
+npm ci
+npm run showcase
+npm run replay -- --fixture examples/semver versionOrder latestBackport
+```
+
+The showcase prints the path to an offline report. The replay runs each case alone and both orders in fresh processes. Try **Reverse order** in the [recorded report](runs/cross-suite/report.html) to compare the same two tests. **Reproduce this pair** gives you the matching command for project-local suites. Only a live shift requests repairs.
+
+## Four suites, two repair decisions
+
+In the [recorded four-suite run](runs/cross-suite/morning-report.md), eight of 30 ordered pairs failed twice. Two changes were verified across all 18 orders in the affected suites. The other two suites each need manual review.
+
+| Example | What went wrong | Before → after |
+| --- | --- | --- |
+| [semver](examples/semver) | Sorting a shared release list changes the last published backport from `1.10.0` to `2.0.0`. | [2 → 0 in 12 orders](runs/cross-suite/cycle-1/verification.json). The [patch](runs/cross-suite/cycle-1/candidate.patch) keeps the comparator. |
+| [Retry policy](fixture) | One caller sets the shared delay to zero. A second caller expects 25 ms. | [4 → 0 in 6 orders](runs/cross-suite/cycle-2/verification.json). The [patch](runs/cross-suite/cycle-2/candidate.patch) copies the defaults. |
+| [Day.js](examples/dayjs) | A French invoice switches the [global locale](https://day.js.org/docs/en/i18n/changing-locale). An English receipt prints `mars` instead of `March`. | [1 in 6 orders](runs/cross-suite/cycle-3/scan.json). Use a per-instance locale or restore it in teardown. |
+| [slugify](examples/slugify) | A custom mapping persists in the [process-wide character map](https://github.com/simov/slugify#extend). | [1 in 6 orders](runs/cross-suite/cycle-4/scan.json). Isolate the change or load a fresh module. |
+
+These are purpose-built examples of mistakes in calling code. The three npm packages behave as documented. The retry utility is intentionally defective. Use [the timestamped events](runs/cross-suite/events.jsonl) to trace each decision.
 
 ## Overnight results
 
@@ -21,26 +46,6 @@ Tirion proposed the same [one-line change](runs/release-shift/cycle-23/candidate
 [Timestamped log](runs/release-shift/events.jsonl) · [Offline HTML report](runs/release-shift/report.html) · [First scan](runs/release-shift/cycle-1/scan.json) · [Final verification](runs/release-shift/cycle-23/verification.json)
 
 Run `npm run verify -- release-shift` from the repository root to audit the recorded sequence. The raw agent drafts sometimes misidentify the shared object or describe the edit imprecisely. Use the diff and the before-and-after matrix to check those claims.
-
-## Try it without a model
-
-Use Node.js 22.18 or newer. Run these commands from the project root. Each scan prints the path to a self-contained HTML report.
-
-```sh
-npm ci
-npm test
-npm run scan
-npm run scan -- --fixture examples/slugify
-```
-
-| Case | What failed | Live workflow result |
-| --- | --- | --- |
-| [Retry policy](fixture/retry-policy.mjs) | Four of six orders fail. Setting a delay to 0 changes the default for the next caller. | [Tirion proposed a fresh target](runs/recovery-release/cycle-1/candidate.patch). All six orders passed on a copy. |
-| [Slugify 1.6.6](examples/slugify) | One of six orders fails. Extending the symbol map changes the next test’s result from `unicode-love-is` to `unicode-love-is-radioactive`. | [Manual review](runs/slugify-verified-gate/cycle-1/verification.json). Flake Watch identified the pair and left the source alone. |
-
-The first case is an intentionally defective utility. The second uses three ordinary Node tests written against the published npm package. Its [documented process-wide mapping](https://github.com/simov/slugify#extend) is expected behavior. The isolation mistake belongs to the example tests. Run the mapping-changing test in its own process or load a fresh module for the next test.
-
-For the agent runs, download the [repair report](runs/recovery-release/report.html) or [manual review report](runs/slugify-verified-gate/report.html) using GitHub’s raw file download. Open it locally, pick an order, and toggle **Before** and **After** to compare the same two tests where a patch exists. The raw scan command only diagnoses failures.
 
 ## Run a shift
 
@@ -70,20 +75,23 @@ Use a second terminal for the project commands.
 npm ci
 npm run shift -- --id smoke --minutes 0
 npm run demo:recovery
-npm run shift -- --id symbols --fixture examples/slugify --minutes 0
+npm run shift -- --id four --minutes 0 --fixture examples/semver --fixture fixture \
+  --fixture examples/dayjs --fixture examples/slugify
 npm run shift -- --id overnight
 ```
 
-A full shift scans at the start, 15 minutes after each completed cycle, and once more at the six-hour mark. Keep the host and model running. Use `--minutes` and `--interval-minutes` to customize the schedule. To recover a stopped shift, rerun the same command with its original ID. A finished ID reopens the saved report.
+Repeat `--fixture` to rotate through trusted directories with different folder names. The worker completes each group of suites before it sleeps. With `--minutes 0` it runs each suite once. By default it waits 15 minutes between groups and completes the last group at or after the six-hour mark. Each visit rotates the starting test order. Use `--minutes` and `--interval-minutes` to customize the schedule.
+
+Keep the host and model running. Restart the same ID with the original suite list to recover a stopped shift. The worker checks the source revision before each scan. Use a new ID if the source has changed.
 
 From a second terminal, inspect the latest logged activity with `npm run status -- overnight`. This reads the log, so use the timestamp to distinguish a scheduled wait from stale output. After completion, run `npm run verify -- overnight`. The audit checks timestamps, cycle order, Omega completion records and counts. It rejects restarts, logged errors, gaps over the configured interval plus one minute, and durations under six hours. Use an interval of 15 minutes or less for this audit. A local log documents activity but cannot prove its own authenticity.
 
 ## How the agents work
 
 1. The scanner runs each case twice in isolation and checks every ordered pair in fresh processes. It retries suspected failures and requires an identical failure signature. Unstable baselines, inconsistent pairs and persistent failures stay separate from confirmed order dependencies.
-2. The Omega triage agent receives the measured counts and a representative witness. Its diagnosis travels with that witness to Tirion.
-3. The repair tool accepts a single edit that gives a two-argument `Object.assign` call a fresh target while preserving both existing identifiers. Unsupported or ambiguous cases go to manual review. Verification repeats the entire matrix against the candidate copy. The source suite stays intact.
-4. The Omega handoff agent gets the measured verification results and produces a short note. If an edit is absent or failed, a factual summary replaces the draft to prevent a false suggestion that a patch is ready. For verified edits the report uses the measured outcome and a review tip based on the draft. The original draft remains in `handoff.json` and can contain mistakes. All patches require human review.
+2. Acorn parses the module and identifies the exact statement, receiver and source line. The Omega triage agent sees that evidence alongside the observed and expected values. A library call in a native test is a lead for a developer to investigate.
+3. Tirion receives the observed failure, diagnosis and source statement. The verifier accepts only a supported one-line edit with the original identifiers and comparator. It builds the patch from the validated rule, then runs the full test matrix in a copy. A missing site, ambiguous match or unstable baseline prevents the edit.
+4. The Omega handoff agent recommends a review step. The report uses measured outcomes for the verdict. A model recommendation can be wrong. The original suite stays intact, and a developer reviews every patch.
 
 The workflow checkpoints to disk at every Omega superstep. The [recovery drill](runs/recovery-release/supervisor.txt) sends SIGKILL once the repair step begins. It checks the saved next step, starts another process and asserts that the scan ran exactly once. An in-flight step can retry. Completed steps are restored from the checkpoint.
 
@@ -103,7 +111,15 @@ Native mode is diagnostic only. It expects tests registered in the named files, 
 
 ### Adapter and repair
 
-Pass `--fixture /path/to/suite` to point at a trusted, self-contained directory. The automatic repair path supports flat directories of regular files and expects the target line to be a standalone return statement in a newline-terminated .mjs module. Put 2–30 unique test names in `test-cases.json`. Implement `cases.mjs` to execute the names passed on the command line in order. Print one JSON line per test with its `name`, boolean `passed`, and optional `expected` and `actual` fields. See [the adapter](fixture/cases.mjs). The runner executes real Node processes, so the suite must be trusted. A scan of n tests checks n × (n − 1) orders. Longer dependency chains may require a separate investigation.
+Pass `--fixture /path/to/suite` to point at a trusted, self-contained directory. Automatic repair accepts a flat directory of regular files. In a newline-terminated `.mjs` module, a top-level function must have a single standalone return statement and use a module-level constant initialized with an object or dense array literal. Only these transformations are supported.
+
+| Shared mutation | Allowed candidate |
+| --- | --- |
+| `Object.assign(defaults, options)` | `Object.assign({}, defaults, options)` |
+| `items.sort(compare)` or `items.sort()` | `items.toSorted(compare)` or `items.toSorted()` |
+| `items.reverse()` | `items.toReversed()` |
+
+A caller might depend on in-place updates or object identity. Passing the suite does not establish equivalence for all callers. External adapters should resolve dependencies from the disposable copy as well. Put 2–30 unique test names in `test-cases.json`. Implement `cases.mjs` to execute the names passed on the command line in order. Print one JSON line per test with its `name`, boolean `passed`, and optional `expected` and `actual` fields. See [the adapter](fixture/cases.mjs). The runner executes real Node processes, so the suite must be trusted. A scan of n tests checks n × (n − 1) orders. Longer dependency chains may require a separate investigation.
 
 ## Code quality
 
@@ -115,8 +131,10 @@ For a commit-specific check, also export `SONAR_GITHUB_REPO=sanjucoder-96/nights
 
 ## Evidence boundaries
 
-The linked short runs were recorded on `d36fd20`. Their HTML and Markdown were rendered again after improving the wording for verified patches. The raw logs, decisions and scan results are unchanged. The recovery drill deliberately interrupts one process. It demonstrates checkpoint recovery and is separate from the uninterrupted six-hour shift. Each cycle scans the original suite, with a rotated starting pair, and verifies edits in a fresh copy. Repeating the same suite measures repeatability, so four failures seen over multiple scans still represent four distinct orders.
+The four-suite run used `7129f1e`. The earlier recovery and single-package runs used `d36fd20`. Their HTML and Markdown were rendered again after improving the wording for verified patches. The raw logs, decisions and scan results are unchanged. The recovery drill deliberately interrupts one process. It demonstrates checkpoint recovery and is separate from the uninterrupted six-hour shift. Each cycle scans the original suite, with a rotated starting pair, and verifies edits in a fresh copy. Repeating the same suite measures repeatability, so four failures seen over multiple scans still represent four distinct orders.
 
 ## Build tools
 
-Tirion generated drafts of the Omega workflow, repair module and slugify cases using a local llama.cpp model. The slugify cases were converted to native Node tests. Additional AI coding assistance supported the scanner, integration fixes, tests, report and demo tooling. Omega runs the two live agents and handles workflow recovery. The checkpoint design follows [Omega cookbook 39](https://docs.futureagi.com/docs/omega/cookbook/39-crash-safe-workflow/).
+Tirion generated drafts of the Omega workflow, repair module, array rules and slugify cases using a local llama.cpp model. The slugify cases were converted to native Node tests. Additional AI coding assistance supported the scanner, integration fixes, tests, report and demo tooling. Omega runs the two live agents and handles workflow recovery. The checkpoint design follows [Omega cookbook 39](https://docs.futureagi.com/docs/omega/cookbook/39-crash-safe-workflow/).
+
+The demo uses local synthetic narration from [Piper’s LJSpeech voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high). It includes selectable English captions.
