@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { probeCases } from "./probe.mjs";
 
@@ -32,10 +32,12 @@ function listTests(project, file) {
 
 export function collectTests(project, filename) {
   const file = realpathSync(resolve(project, filename));
+  if (!file.startsWith(project + sep)) throw new Error("Select a file in the Vitest project");
   const local = relative(project, file);
-  if (local.startsWith(".." + sep) || isAbsolute(local)) throw new Error("Select a file in the Vitest project");
-  const version = JSON.parse(readFileSync(join(project, "node_modules/vitest/package.json"), "utf8")).version;
-  if (!version.startsWith("4.")) throw new Error("Use a project with Vitest 4 installed");
+  // Ask the same executable that runs the tests for its version.
+  const info = invoke(project, ["--version"]);
+  const version = /^vitest\/(4\.\d+\.\d+)\b/.exec(info.stdout)?.[1];
+  if (info.status !== 0 || !version) throw new Error("Use a project with Vitest 4 installed");
   const tests = listTests(project, file);
   if (!tests.length || tests.some(test => test.file !== file)) {
     throw new Error("Select one Vitest file containing runnable tests");

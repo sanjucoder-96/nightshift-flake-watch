@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { orderedRunner, readRun, selectPair } from "../src/vitest.mjs";
+import { collectTests, orderedRunner, readRun, selectPair } from "../src/vitest.mjs";
 import { probeCases } from "../src/probe.mjs";
+
+test("the test file must resolve inside the selected project before running Vitest", () => {
+  assert.throws(() => collectTests(process.cwd() + "/fixture", "../package.json"), /in the Vitest project/);
+});
 
 test("Vitest selection requires two distinct matches and prefers an exact title", () => {
   const names = ["cart > add", "cart > add twice", "cart > empty [default]?"];

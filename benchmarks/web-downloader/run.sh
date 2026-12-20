@@ -11,7 +11,7 @@ mkdir -p node_modules/.cache
 scratch=$(mktemp -d node_modules/.cache/web-downloader.XXXXXXXX)
 git init --quiet --bare "$scratch/upstream.git"
 git -C "$scratch/upstream.git" fetch --quiet --depth=2 "$upstream" "$after"
-test "$(git -C "$scratch/upstream.git" rev-parse FETCH_HEAD^)" = "$before"
+[[ "$(git -C "$scratch/upstream.git" rev-parse FETCH_HEAD^)" == "$before" ]]
 
 prepare_fixture() {
   local label=$1
