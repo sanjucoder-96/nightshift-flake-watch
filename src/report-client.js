@@ -54,6 +54,7 @@ function showPair(pair, witness, button) {
   detail.replaceChildren(element("span", labels[pair.status], "pill " + pair.status),
     element("h2", pair.order.join(" → ")));
   addReverseOrder(detail, pair);
+  if (pair.seed !== undefined) detail.append(element("p", "Vitest shuffle seed " + pair.seed));
   if (witness) {
     detail.append(element("p", "Both tests passed alone. The second failed twice in this order."));
     const evidence = element("pre", "");

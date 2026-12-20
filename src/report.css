@@ -76,7 +76,7 @@ details { padding: 10px 0; border-top: 1px solid var(--line); }
 summary { cursor: pointer; }
 summary code { margin-right: 15px; color: var(--muted); }
 .note { margin-top: 18px; padding: 20px 24px; background: #ebe9fc; border-radius: 14px; }
-.note p { margin-top: 8px; line-height: 1.7; overflow-wrap: anywhere; }
+.note p { white-space: pre-line; margin-top: 8px; line-height: 1.7; overflow-wrap: anywhere; }
 footer { font: 12px var(--code); padding: 26px 0; overflow-wrap: anywhere; }
 #finding {
   display: flex; align-items: center; justify-content: space-between; gap: 20px;

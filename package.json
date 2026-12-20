@@ -17,7 +17,8 @@
     "showcase": "node scripts/scan.mjs --fixture examples/semver --fixture fixture --fixture examples/dayjs --fixture examples/slugify",
     "replay": "node scripts/replay.mjs",
     "benchmark": "node scripts/scan.mjs --fixture benchmarks/slugify/missing-reset --fixture benchmarks/slugify/with-reset",
-    "benchmark:upstream": "bash benchmarks/web-downloader/run.sh"
+    "benchmark:upstream": "bash benchmarks/web-downloader/run.sh",
+    "vitest": "node scripts/vitest.mjs"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.5.0",

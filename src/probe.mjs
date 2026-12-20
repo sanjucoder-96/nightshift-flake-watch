@@ -46,13 +46,13 @@ function executeOrder(directory, order) {
   return results;
 }
 
-function checkPair(directory, order, stable) {
-  const [first, second] = executeOrder(directory, order);
+function checkPair(run, order, stable) {
+  const [first, second] = run(order);
   if (!order.every((name) => stable.has(name))) return "blocked";
   if (first.passed && second.passed) return "passed";
   if (!first.passed) return "intermittent";
 
-  const [control, repeat] = executeOrder(directory, order);
+  const [control, repeat] = run(order);
   if (!control.passed || !isDeepStrictEqual(repeat, second)) return "intermittent";
   return {
     predecessor: order[0],
@@ -67,12 +67,16 @@ function checkPair(directory, order, stable) {
 export function probe(directory, offset = 0) {
   const native = !existsSync(join(directory, "test-cases.json"));
   const cases = readCases(directory, native);
+  return probeCases(cases, order => executeOrder(directory, order), native ? "node:test" : "adapter", offset);
+}
+
+export function probeCases(cases, run, runner, offset = 0) {
   const stable = new Set();
   const persistentFailures = [];
   const intermittent = [];
   for (const name of cases) {
-    const [first] = executeOrder(directory, [name]);
-    const [second] = executeOrder(directory, [name]);
+    const [first] = run([name]);
+    const [second] = run([name]);
     if (first.passed && second.passed) stable.add(name);
     else if (!first.passed && isDeepStrictEqual(first, second)) persistentFailures.push(name);
     else intermittent.push([name]);
@@ -85,14 +89,14 @@ export function probe(directory, offset = 0) {
   const orders = [];
   for (let index = 0; index < pairs.length; index++) {
     const order = pairs[(offset + index) % pairs.length];
-    const result = checkPair(directory, order, stable);
+    const result = checkPair(run, order, stable);
     const status = typeof result === "string" ? result : "confirmed";
     if (status === "intermittent") intermittent.push(order);
     if (status === "confirmed") witnesses.push(result);
     orders.push({ order, status });
   }
   return {
-    runner: native ? "node:test" : "adapter", cases, isolated: cases.length, persistentFailures, intermittent,
+    runner, cases, isolated: cases.length, persistentFailures, intermittent,
     pairsChecked: pairs.length, witnesses, orders
   };
 }
@@ -106,12 +110,13 @@ export function replay(directory, requestedFirst, requestedSecond) {
   if (!first || !second || first === second) {
     throw new Error("Choose two different cases from the selected suite");
   }
+  const run = order => executeOrder(directory, order);
   const baseline = [first, second].map(name => {
-    const attempts = [executeOrder(directory, [name])[0], executeOrder(directory, [name])[0]];
+    const attempts = [run([name])[0], run([name])[0]];
     return { name, passed: attempts.every(row => row.passed) };
   });
   const stable = new Set(baseline.filter(row => row.passed).map(row => row.name));
-  const forward = checkPair(directory, [first, second], stable);
-  const reverse = checkPair(directory, [second, first], stable);
+  const forward = checkPair(run, [first, second], stable);
+  const reverse = checkPair(run, [second, first], stable);
   return { baseline, forward, reverse };
 }

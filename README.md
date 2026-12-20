@@ -1,8 +1,27 @@
 # Flake Watch
 
-A test fails in CI and passes on rerun. **Which test ran right before it?** Flake Watch reproduces the order, finds a possible source of shared state and checks a proposed change on a disposable copy. A morning report shows what broke, what the edit fixed and which decisions still need a developer.
+**Which test ran first?** Flake Watch runs each test alone, tries both orders and repeats the failure. For supported JavaScript mutations, it checks a proposed patch on a disposable copy and leaves the decision to a developer.
 
-[Watch the narrated demo (2m 42s)](docs/flake-watch.mp4) · [Download the morning report with audio](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/docs/morning-report.html) · [Six-hour four-suite run](#six-hour-four-suite-run) · [Run log](runs/rotating-retry/events.jsonl) · [Recovery drill](runs/demo-recovery/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
+[Watch the 2m 45s demo](docs/flake-watch.mp4) · [Morning report with audio](https://github.com/sanjucoder-96/nightshift-flake-watch/raw/refs/heads/main/docs/morning-report.html) · [Try your own tests](#check-your-own-vitest-project) · [Six-hour run](#six-hour-four-suite-run) · [Timestamped log](runs/rotating-retry/events.jsonl) · [Recovery drill](runs/demo-recovery/supervisor.txt) · [SonarQube](https://sonarcloud.io/project/overview?id=sanjucoder-96_nightshift-flake-watch)
+
+## Real-world test-order regression
+
+In [Web Downloader Extension](https://github.com/SeoWeb/Web-Downloader-Extension), a test simulated a server outage. The suite cleared the mock’s call history but left it rejecting requests. When the stale-record test ran next, it expected `"uploading"` and received `null`. The upstream fix reset the mock between tests.
+
+| Test sequence | [Before the fix](https://github.com/SeoWeb/Web-Downloader-Extension/commit/3927039f88a1b93d3c5ffae77bdbfe3811f269eb) | [Upstream fix](https://github.com/SeoWeb/Web-Downloader-Extension/commit/b6769962679418e6e688c50d630c5822d736df4e) |
+| --- | --- | --- |
+| Each test alone | Both passed twice | Both passed twice |
+| Rejected mock → stale-record test | Stale-record test failed twice | Both passed |
+| Stale-record test → rejected mock | Both passed | Both passed |
+
+[Download the interactive report](https://raw.githubusercontent.com/sanjucoder-96/nightshift-flake-watch/main/docs/web-downloader/report.html) · [Before scan](docs/web-downloader/cycle-1/scan.json) · [Fixed scan](docs/web-downloader/cycle-2/scan.json) · [Run log](docs/web-downloader/events.jsonl)
+
+```bash
+npm ci
+npm run benchmark:upstream
+```
+
+Use Node.js 22.18 or later, Git, Bash and tar. The benchmark downloads both revisions and installs their locked dependencies with pnpm 10.34.6. It runs two original tests with Vitest 4.1.9 and prints the path to an offline report. This reproduction runs separately from the overnight examples.
 
 ![Four suites, two proposed patches and a review queue](docs/report.png)
 
@@ -27,6 +46,19 @@ npm run replay -- --fixture examples/semver versionOrder latestBackport
 ```
 
 The showcase prints the path to an offline report. The replay runs each case alone and both orders in fresh processes. Try **Reverse order** in the morning report to compare the same two tests. **Reproduce this pair** gives you the matching command for project-local suites. Only a live shift requests repairs.
+
+## Check your own Vitest project
+
+Use a trusted project with Vitest 4 installed in its local `node_modules`. From the Flake Watch checkout, list tests in one file, then supply two full titles or unique parts of their names.
+
+```sh
+npm run vitest -- --project ../shop tests/cart.test.ts
+npm run vitest -- --project ../shop tests/cart.test.ts "adds an item" "starts empty"
+```
+
+The file path is relative to the selected project. Each selection must identify one sequential test. Each Vitest process has a 30-second timeout. The scanner starts a fresh process for each attempt, runs each test twice alone and tries up to 12 shuffle seeds to find both orders. It checks the observed order on every run. A failure counts only if both tests pass alone and the same failure recurs in the same order.
+
+Open the printed report and select a matrix cell for the shuffle seed. The adjacent `cycle-1/scan.json` records full titles, orders and outcomes. A failing baseline blocks the pair. Ambiguous names, retries, concurrent tests and missing orders stop the scan. This command runs local tests and produces evidence for review. It requires no model or account.
 
 ## Four suites, two repair decisions
 
@@ -59,27 +91,6 @@ npm run replay -- --fixture benchmarks/slugify/with-reset emptyMap cyrillic
 
 This is a controlled mutation of [three upstream tests](benchmarks/slugify/upstream.mjs) under their [MIT license](benchmarks/slugify/LICENSE). Both variants use a digit filter in place of the upstream empty character class. Neither filter removes anything from the test input. The published package passes the control. The [regression test](test/benchmark.test.mjs) checks both variants on every push. The benchmark runs separately from the overnight shifts.
 
-## Real-world test-order regression
-
-Flake Watch reproduced a test isolation bug in the original Vitest suite from [Web Downloader Extension](https://github.com/SeoWeb/Web-Downloader-Extension). The first test made a server mock reject, and the suite cleared its call history without resetting that implementation. The next test expected `"uploading"` and received `null`.
-
-| Test sequence | [Before the fix](https://github.com/SeoWeb/Web-Downloader-Extension/commit/3927039f88a1b93d3c5ffae77bdbfe3811f269eb) | [Upstream fix](https://github.com/SeoWeb/Web-Downloader-Extension/commit/b6769962679418e6e688c50d630c5822d736df4e) |
-| --- | --- | --- |
-| Each test alone | Both passed twice | Both passed twice |
-| Rejected mock → stale-record test | Stale-record test failed twice | Both passed |
-| Stale-record test → rejected mock | Both passed | Both passed |
-
-The adapter uses Vitest 4.1.9's seeded shuffle and verifies the actual execution order. Both scans ran the original upstream test bodies, assertions, setup and teardown. The benchmark covers one documented pair and uses the existing upstream fix as a control. It was run separately from the six-hour shift.
-
-[Download the interactive report](https://raw.githubusercontent.com/sanjucoder-96/nightshift-flake-watch/main/docs/web-downloader/report.html) · [Before scan](docs/web-downloader/cycle-1/scan.json) · [Fixed scan](docs/web-downloader/cycle-2/scan.json) · [Run log](docs/web-downloader/events.jsonl)
-
-```bash
-npm ci
-npm run benchmark:upstream
-```
-
-The benchmark fetches the two pinned Git revisions and installs their locked dependencies with pnpm 10.34.6. It prints the path to the new report.
-
 ## Six-hour four-suite run
 
 On December 19, 2026, Flake Watch completed **21 rounds across four suites** on [commit 74a9664](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/74a96646664cb2ea33665e1debf8ad52b28e36dd). The [event log](runs/rotating-retry/events.jsonl) spans 09:58:35.492 to 16:02:07.416 UTC, or **6h 3m 31.924s**. All 84 cycles finished with zero logged errors or restarts. The 20 scheduled gaps between rounds accounted for 4h 48m 28.625s of that time. The last wait was shorter so the final round could begin at six hours.
@@ -100,7 +111,7 @@ Tirion returned a [copy before sorting](runs/rotating-retry/cycle-81/candidate.p
 
 Run `npm run verify -- rotating-retry` for the continuity check and per-suite totals. The [raw handoff](runs/rotating-retry/cycle-81/handoff.json) for a verified edit can be as terse as `ISOLATION`. Agent explanations can also misidentify which caller changed a value. Check the actual diff and test matrix before applying either edit. All 84 gate readings refer to [one passing SonarQube analysis](https://github.com/sanjucoder-96/nightshift-flake-watch/runs/155626166277) of the recorded commit. A proposed patch needs its own review and CI.
 
-These totals cover only `rotating-retry`. An interrupted attempt was excluded. The demo shows this four-suite shift, a separate recovery drill and the controlled slugify benchmark. The [original HTML](runs/rotating-retry/report.html) is unchanged. The [narrated edition](docs/morning-report.html) reads the same 84 cycles and 1,178 events.
+These totals cover only `rotating-retry`. An interrupted attempt was excluded. The demo opens with the Web Downloader regression. It also shows this four-suite shift, a separate recovery drill and the SonarQube result for the slugify benchmark. The [original HTML](runs/rotating-retry/report.html) is unchanged. The [narrated edition](docs/morning-report.html) reads the same 84 cycles and 1,178 events.
 
 ## Earlier overnight run with one suite
 
