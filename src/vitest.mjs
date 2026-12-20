@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { probeCases } from "./probe.mjs";
 
@@ -30,10 +30,30 @@ function listTests(project, file) {
   }
 }
 
-export function collectTests(project, filename) {
-  const file = realpathSync(resolve(project, filename));
-  if (!file.startsWith(project + sep)) throw new Error("Select a file in the Vitest project");
+// Resolve links first. Only select existing entries below the trusted root.
+// Project and file arguments can never change the workspace boundary.
+function existingPath(root, requested, message) {
+  const path = realpathSync(resolve(root, requested));
+  const local = relative(root, path);
+  if (isAbsolute(local) || local === ".." || local.startsWith(".." + sep)) throw new Error(message);
+  if (!local) return root;
+
+  let directory = root;
+  for (const part of local.split(sep)) {
+    const entry = readdirSync(directory, { withFileTypes: true }).find(item => item.name === part);
+    if (!entry || entry.isSymbolicLink()) throw new Error(message);
+    directory = join(directory, entry.name);
+  }
+  return directory;
+}
+
+export function collectTests(requestedProject, filename) {
+  const workspace = realpathSync(process.env.FLAKE_WATCH_WORKSPACE || resolve(".."));
+  const project = existingPath(workspace, resolve(requestedProject), "Select a project in the trusted workspace");
+  const file = existingPath(project, filename, "Select a file in the Vitest project");
+  if (!statSync(file).isFile()) throw new Error("Select a single test file");
   const local = relative(project, file);
+  existingPath(workspace, join(project, "node_modules/vitest/vitest.mjs"), "Vitest must be in the trusted workspace");
   // Ask the same executable that runs the tests for its version.
   const info = invoke(project, ["--version"]);
   const version = /^vitest\/(4\.\d+\.\d+)\b/.exec(info.stdout)?.[1];

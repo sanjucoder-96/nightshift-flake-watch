@@ -1,10 +1,19 @@
 import { test } from "node:test";
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { collectTests, orderedRunner, readRun, selectPair } from "../src/vitest.mjs";
 import { probeCases } from "../src/probe.mjs";
 
-test("the test file must resolve inside the selected project before running Vitest", () => {
-  assert.throws(() => collectTests(process.cwd() + "/fixture", "../package.json"), /in the Vitest project/);
+test("the project and test file must both stay inside their respective roots", () => {
+  const workspace = process.env.FLAKE_WATCH_WORKSPACE;
+  try {
+    process.env.FLAKE_WATCH_WORKSPACE = process.cwd();
+    assert.throws(() => collectTests("..", "package.json"), /in the trusted workspace/);
+    assert.throws(() => collectTests(resolve("fixture"), "../package.json"), /in the Vitest project/);
+  } finally {
+    if (workspace === undefined) delete process.env.FLAKE_WATCH_WORKSPACE;
+    else process.env.FLAKE_WATCH_WORKSPACE = workspace;
+  }
 });
 
 test("Vitest selection requires two distinct matches and prefers an exact title", () => {

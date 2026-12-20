@@ -49,7 +49,7 @@ The showcase prints the path to an offline report. The replay runs each case alo
 
 ## Check your own Vitest project
 
-Use a trusted project with Vitest 4 installed in its local `node_modules`. From the Flake Watch checkout, list tests in one file, then supply two full titles or unique parts of their names.
+Use a trusted project with Vitest 4 installed in its local `node_modules`. By default, the workspace is the directory containing the Flake Watch checkout. The project and Vitest executable must resolve inside it. For a project elsewhere, set `FLAKE_WATCH_WORKSPACE` to that trusted directory. From the Flake Watch checkout, list tests in one file, then supply two full titles or unique parts of their names.
 
 ```sh
 npm run vitest -- --project ../shop tests/cart.test.ts
