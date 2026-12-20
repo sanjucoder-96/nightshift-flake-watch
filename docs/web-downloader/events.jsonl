@@ -1,0 +1,3 @@
+{"timestamp":"2026-12-20T18:02:16.286Z","event":"local-scan-started"}
+{"timestamp":"2026-12-20T18:02:23.290Z","event":"scan-finished","suite":"web-downloader-before","pairsChecked":2,"confirmed":1}
+{"timestamp":"2026-12-20T18:02:29.796Z","event":"scan-finished","suite":"web-downloader-fixed","pairsChecked":2,"confirmed":0}

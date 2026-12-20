@@ -59,6 +59,27 @@ npm run replay -- --fixture benchmarks/slugify/with-reset emptyMap cyrillic
 
 This is a controlled mutation of [three upstream tests](benchmarks/slugify/upstream.mjs) under their [MIT license](benchmarks/slugify/LICENSE). Both variants use a digit filter in place of the upstream empty character class. Neither filter removes anything from the test input. The published package passes the control. The [regression test](test/benchmark.test.mjs) checks both variants on every push. The benchmark runs separately from the overnight shifts.
 
+## Real-world test-order regression
+
+Flake Watch reproduced a test isolation bug in the original Vitest suite from [Web Downloader Extension](https://github.com/SeoWeb/Web-Downloader-Extension). The first test made a server mock reject, and the suite cleared its call history without resetting that implementation. The next test expected `"uploading"` and received `null`.
+
+| Test sequence | [Before the fix](https://github.com/SeoWeb/Web-Downloader-Extension/commit/3927039f88a1b93d3c5ffae77bdbfe3811f269eb) | [Upstream fix](https://github.com/SeoWeb/Web-Downloader-Extension/commit/b6769962679418e6e688c50d630c5822d736df4e) |
+| --- | --- | --- |
+| Each test alone | Both passed twice | Both passed twice |
+| Rejected mock → stale-record test | Stale-record test failed twice | Both passed |
+| Stale-record test → rejected mock | Both passed | Both passed |
+
+The adapter uses Vitest 4.1.9's seeded shuffle and verifies the actual execution order. Both scans ran the original upstream test bodies, assertions, setup and teardown. The benchmark covers one documented pair and uses the existing upstream fix as a control. It was run separately from the six-hour shift.
+
+[Download the interactive report](https://raw.githubusercontent.com/sanjucoder-96/nightshift-flake-watch/main/docs/web-downloader/report.html) · [Before scan](docs/web-downloader/cycle-1/scan.json) · [Fixed scan](docs/web-downloader/cycle-2/scan.json) · [Run log](docs/web-downloader/events.jsonl)
+
+```bash
+npm ci
+npm run benchmark:upstream
+```
+
+The benchmark fetches the two pinned Git revisions and installs their locked dependencies with pnpm 10.34.6. It prints the path to the new report.
+
 ## Six-hour four-suite run
 
 On December 19, 2026, Flake Watch completed **21 rounds across four suites** on [commit 74a9664](https://github.com/sanjucoder-96/nightshift-flake-watch/commit/74a96646664cb2ea33665e1debf8ad52b28e36dd). The [event log](runs/rotating-retry/events.jsonl) spans 09:58:35.492 to 16:02:07.416 UTC, or **6h 3m 31.924s**. All 84 cycles finished with zero logged errors or restarts. The 20 scheduled gaps between rounds accounted for 4h 48m 28.625s of that time. The last wait was shorter so the final round could begin at six hours.
