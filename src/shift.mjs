@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { withFileLock } from "@future-agi/omega-core";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,12 +12,22 @@ import { runCycle } from "./workflow.mjs";
 
 const { values } = parseArgs({
   options: {
+    "recovery-stdin": { type: "boolean" },
     id: { type: "string" },
     fixture: { type: "string", multiple: true },
     minutes: { type: "string", default: "360" },
     "interval-minutes": { type: "string", default: "15" },
   }
 });
+if (values["recovery-stdin"]) {
+  const { id, fixture } = JSON.parse(readFileSync(0, "utf8"));
+  if (typeof id !== "string" || (fixture !== undefined && typeof fixture !== "string")) {
+    throw new TypeError("Invalid recovery input");
+  }
+  values.id = id;
+  values.fixture = fixture ? [fixture] : undefined;
+  values.minutes = "0";
+}
 const minutes = Number(values.minutes);
 const interval = Number(values["interval-minutes"]);
 if (minutes > 10080 || interval > 10080 || !values.minutes.trim() || !Number.isFinite(minutes) || minutes < 0 ||
