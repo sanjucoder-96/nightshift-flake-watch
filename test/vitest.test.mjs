@@ -28,7 +28,8 @@ test("a seed is associated with the observed order, including on confirmation", 
   const calls = [];
   const seeds = new Map();
   const run = orderedRunner((names, seed) => {
-    const order = names.length === 1 ? names : seed === 1 ? ["read", "change"] : ["change", "read"];
+    const shuffled = seed === 1 ? ["read", "change"] : ["change", "read"];
+    const order = names.length === 1 ? names : shuffled;
     calls.push([order, seed]);
     return order.map(name => ({ name, passed: name !== "read" || order[0] !== "change" }));
   }, seeds);

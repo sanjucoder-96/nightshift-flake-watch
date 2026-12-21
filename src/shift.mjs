@@ -86,10 +86,10 @@ await withFileLock(join(directory, "shift.lock"), async () => {
       if (!savedOutput) {
         const task = scheduledSuite(state.fixtures, state.completed);
         logEvent(logFile, "cycle-started", { cycle, suite: task.suite });
-        const note = await runCycle({
-          ...task, revision: state.revision, directory: cycleDirectory, logFile,
+        const handoff = await runCycle({
+          ...task, revision: state.revision, directory: cycleDirectory, logFile, runDirectory: directory, runId: id, cycle
         });
-        writeAtomic(outputFile, JSON.stringify({ note }));
+        writeAtomic(outputFile, JSON.stringify(handoff));
         logEvent(logFile, "cycle-finished", { cycle });
       }
       advanceShift(state, Date.now());

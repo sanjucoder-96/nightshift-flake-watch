@@ -112,3 +112,10 @@ export function nativeLead(directory, witness) {
   });
   return leads.length === 1 ? leads[0] : null;
 }
+
+export function describeTarget(fixture) {
+  const target = findTarget(fixture);
+  if (!target) return null;
+  const { filename, index, lines, kind, receiver, reason } = target;
+  return { filename, line: index + 1, statement: lines[index].trim(), kind, receiver, reason };
+}

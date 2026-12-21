@@ -181,3 +181,12 @@ footer { font: 12px var(--code); padding: 26px 0; overflow-wrap: anywhere; }
   .decision span:first-of-type { grid-column: 1 / -1; grid-row: 2; }
   .decision b { grid-column: 1 / -1; text-align: left; }
 }
+#repair h3 { font-size: 15px; margin: 18px 0 6px; }
+.muted { color: var(--muted); font-size: 13px; }
+.attempts { margin: 0 0 8px; padding-left: 20px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+#repair blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--purple); background: #f6f4ff; font-size: 14px; }
+.handoff { font-size: 14px; color: #4630b7; }
+#repair a { margin-right: 12px; }
+.badge.merged, .badge.passed { color: #1d6b3a; background: #dcf5e4; }
+.badge.held, .badge.closed, .badge.error, .badge.stale-base { color: #9d391e; background: #ffe4da; }
+.badge.pending, .badge.unconfigured, .badge.skipped { color: #62647a; background: #eeeef3; }

@@ -11,8 +11,12 @@ const tabs = document.querySelectorAll("nav button");
 const labels = {
   confirmed: "Reproduced twice", intermittent: "Intermittent", blocked: "Baseline failed",
   passed: "Passed", verified: "Verified", failed: "Failed", "needs-review": "Manual review",
-  "no-candidate": "No candidate"
+  "no-candidate": "No candidate", candidate: "Candidate", rejected: "Rejected by guardrails",
+  merged: "On staging", pending: "Gate pending", held: "Held by gate", closed: "Pull request closed",
+  unconfigured: "No pull request", skipped: "Not sent", "stale-base": "Base changed", error: "Gate error",
+  abandoned: "Abandoned", succeeded: "Finished", timed_out: "Timed out", cancelled: "Cancelled"
 };
+const readyGates = new Set(["merged", "passed", "unconfigured"]);
 
 function element(tag, text, className) {
   const item = document.createElement(tag);
@@ -80,7 +84,7 @@ function showPair(pair, witness, button) {
 }
 
 function addReplay(detail, replayPath, order) {
-  if (!replayPath || !order.every(name => /^[a-zA-Z0-9_][\w.-]*$/.test(name))) return;
+  if (!replayPath || !order.every(name => /^\w[\w.-]*$/.test(name))) return;
   const command = "npm run replay -- --fixture " + replayPath + " " + order.join(" ");
   const block = element("details", "", "replay");
   const copy = element("button", "Copy command");
@@ -116,6 +120,17 @@ function addReverseOrder(detail, pair) {
   detail.append(flip);
 }
 
+const symbols = { passed: "✓", confirmed: "×", intermittent: "?", blocked: "–" };
+
+function matrixCell(scan, first, second) {
+  const pair = scan.orders.find(({ order }) => order[0] === first && order[1] === second);
+  const witness = scan.witnesses.find((item) => item.predecessor === first && item.victim === second);
+  const button = element("button", symbols[pair.status], pair.status);
+  button.setAttribute("aria-label", first + " then " + second + ", " + labels[pair.status]);
+  button.onclick = () => showPair(pair, witness, button);
+  return { pair, witness, button };
+}
+
 function renderMatrix(scan, after = false) {
   byId("original").setAttribute("aria-pressed", String(!after));
   byId("candidate").setAttribute("aria-pressed", String(after));
@@ -124,9 +139,7 @@ function renderMatrix(scan, after = false) {
   const header = table.insertRow();
   header.append(element("th", "First ↓"));
   for (const name of scan.cases) header.append(element("th", name));
-  const symbols = { passed: "✓", confirmed: "×", intermittent: "?", blocked: "–" };
-  let defaultCell;
-  let preferred;
+  const choices = [];
   for (const first of scan.cases) {
     const row = table.insertRow();
     row.append(element("th", first));
@@ -134,41 +147,86 @@ function renderMatrix(scan, after = false) {
       const cell = row.insertCell();
       if (first === second) {
         cell.textContent = "—";
-        continue;
+      } else {
+        const entry = matrixCell(scan, first, second);
+        choices.push(entry);
+        cell.append(entry.button);
       }
-      const pair = scan.orders.find(({ order }) => order[0] === first && order[1] === second);
-      const witness = scan.witnesses.find((item) => item.predecessor === first && item.victim === second);
-      const button = element("button", symbols[pair.status], pair.status);
-      button.setAttribute("aria-label", first + " then " + second + ", " + labels[pair.status]);
-      button.onclick = () => showPair(pair, witness, button);
-      if (selectedOrder?.[0] === first && selectedOrder[1] === second) preferred = { pair, witness, button };
-      if (!defaultCell || (witness && !defaultCell.witness)) {
-        defaultCell = { pair, witness, button };
-      }
-      cell.append(button);
     }
   }
-  const choice = preferred ?? defaultCell;
+  const isSelected = ({ pair }) => selectedOrder?.[0] === pair.order[0] && selectedOrder[1] === pair.order[1];
+  const choice = choices.find(isSelected) ?? choices.find(entry => entry.witness) ?? choices[0];
   showPair(choice.pair, choice.witness, choice.button);
   byId("other").textContent = scan.persistentFailures.length
     ? "Also failing alone: " + scan.persistentFailures.join(", ") : "";
 }
 
-function renderPatch({ patch, verification }) {
+function renderPatch(cycle) {
+  const { patch, verification, gate } = cycle;
   const section = byId("repair");
   section.replaceChildren(element("span", labels[verification.status] ?? verification.status, "pill " + verification.status),
-    element("h2", patch ? "Tirion repair" : "Repair decision"));
-  const hold = renderGate(section, verification.gate);
+    element("h2", patch ? "Tirion's fix" : "Repair decision"));
+  renderTirion(section, cycle);
+  const hold = gate ? renderPullRequest(section, gate) : renderGate(section, verification.gate);
   renderDiff(section, verification, patch, hold);
+}
+
+function link(text, href) {
+  const anchor = element("a", text);
+  if (/^https?:\/\//.test(href ?? "")) anchor.href = href;
+  anchor.target = "_blank";
+  anchor.rel = "noreferrer";
+  return anchor;
+}
+
+function renderTirion(section, { fix, attempts }) {
+  if (!fix) return;
+  if (!fix.requested) {
+    section.append(element("p", "Tirion was not asked. " + (fix.reason ?? "")));
+    return;
+  }
+  const list = element("ol", "", "attempts");
+  for (const item of attempts ?? []) {
+    const parts = ["Attempt " + item.attempt, item.trigger, labels[item.status] ?? item.status];
+    if (item.durationMs !== undefined) parts.push(Math.round(item.durationMs / 1000) + " s");
+    if (item.session) parts.push(item.session);
+    list.append(element("li", parts.join(" · ")));
+  }
+  if (fix.reusedFrom) section.append(element("p", "Same failure as scan " + fix.reusedFrom + ". Flake Watch reused that fix instead of asking Tirion again."));
+  const tirion = fix.tirion ?? {};
+  const facts = ["Tirion", tirion.model, tirion.session].filter(Boolean).join(" · ");
+  section.append(element("h3", facts), list);
+  const tools = (tirion.toolCalls ?? []).map(call => call.name + (call.paths?.length ? " " + call.paths.join(", ") : ""));
+  if (tools.length) section.append(element("p", "Tools used · " + tools.join(" · "), "muted"));
+  if (tirion.finalText) section.append(element("blockquote", tirion.finalText));
+  const refutation = fix.handoff?.refutation;
+  if (refutation) section.append(element("p", "Sent back by " + refutation.role + " · " + refutation.reason, "handoff"));
+  if (fix.status === "rejected") section.append(element("p", fix.reason, "failed"));
+}
+
+function renderPullRequest(section, gate) {
+  const line = element("p", "");
+  line.append(element("span", labels[gate.status] ?? gate.status, "badge " + gate.status));
+  if (gate.pr) line.append(" ", link("Pull request #" + gate.pr.number, gate.pr.url));
+  if (gate.check?.url) line.append(" ", link("SonarQube check", gate.check.url));
+  section.append(element("h3", "Pull request and SonarQube gate"), line);
+  for (const round of gate.rounds ?? []) {
+    const parts = [];
+    if (round.findings) parts.push("Tirion repair attempt " + round.repairAttempt, labels[round.repairStatus] ?? round.repairStatus);
+    if (round.head) parts.push("Commit " + round.head.slice(0, 8), "SonarQube " + (round.verdict?.status ?? "not checked"));
+    section.append(element("p", parts.join(" · "), "muted"));
+  }
+  if (gate.reason) section.append(element("p", gate.reason));
+  const hold = !readyGates.has(gate.status);
+  if (hold) section.append(element("p", "Download paused until SonarQube passes this fix."));
+  return hold;
 }
 
 function renderGate(section, gate) {
   const hold = gate?.project && gate.status !== "OK";
-  const gateNote = gate?.revision
-    ? "SonarQube · " + gate.revision.slice(0, 8) + " · " + gate.source + " · " + gate.status
-    : gate?.project
-    ? "SonarQube on the default branch · " + gate.status
-    : "SonarQube on the default branch is unconfigured.";
+  let gateNote = "SonarQube on the default branch is unconfigured.";
+  if (gate?.revision) gateNote = "SonarQube · " + gate.revision.slice(0, 8) + " · " + gate.source + " · " + gate.status;
+  else if (gate?.project) gateNote = "SonarQube on the default branch · " + gate.status;
   section.append(element("p", gateNote));
   for (const metric of gate?.failures ?? []) {
     section.append(element("p", metric.metricKey + " · " + metric.actualValue, "failed"));
@@ -184,6 +242,11 @@ function renderGate(section, gate) {
   return hold;
 }
 
+function diffStyle(line) {
+  if (line.startsWith("+")) return "added";
+  return line.startsWith("-") ? "removed" : "";
+}
+
 function renderDiff(section, verification, patch, hold) {
   if (!patch) {
     section.append(element("p", verification.reason ?? "No patch was applied. Review the evidence in Test orders."));
@@ -191,8 +254,7 @@ function renderDiff(section, verification, patch, hold) {
   }
   const diff = element("pre", "");
   for (const line of patch.split("\n")) {
-    const style = line.startsWith("+") ? "added" : line.startsWith("-") ? "removed" : "";
-    diff.append(element("span", line, style));
+    diff.append(element("span", line, diffStyle(line)));
   }
   const check = verification.status === "verified"
     ? "All " + verification.pairsChecked + " orders passed on a separate copy. Review before applying."
@@ -212,12 +274,13 @@ function renderFinding({ scan, verification, patch }) {
   const unstable = scan.intermittent.length + scan.persistentFailures.length;
   const failures = count + " of " + scan.pairsChecked + " orders reproduced a failure.";
   byId("headline").textContent = verified ? count + " → 0 failing orders" : "Morning report";
+  const caution = unstable ? " Some results need investigation." : "";
   byId("summary").textContent = verified
     ? "All " + scan.pairsChecked + " orders passed on the patched copy. Your source is unchanged."
-    : failures + (unstable ? " Some results need investigation." : "");
+    : failures + caution;
   byId("category").textContent = (scan.runner ?? "adapter") + "  /  " + (labels[verification.status] ?? verification.status);
-  byId("cause").textContent = example ? example.predecessor + " → " + example.victim
-    : unstable ? "Investigate unstable tests first" : "No confirmed order dependency";
+  const quiet = unstable ? "Investigate unstable tests first" : "No confirmed order dependency";
+  byId("cause").textContent = example ? example.predecessor + " → " + example.victim : quiet;
   const site = scan.diagnosis?.site;
   byId("location").textContent = site ? site.filename + " · line " + site.line + "   /   " + (site.statement ?? site.kind) : "";
   const target = patch?.match(/^-\s*return Object\.assign\(([\w$]+),/m)?.[1];
@@ -249,6 +312,8 @@ function renderCycle() {
       fixed + " verified " + (fixed === 1 ? "patch" : "patches");
   }
   byId("note").textContent = note;
+  byId("agentNote").hidden = !cycle.agentNote;
+  byId("agentNote").textContent = cycle.agentNote ? "Handoff agent's draft · " + cycle.agentNote : "";
   byId("compare").hidden = !verification.orders;
   byId("original").onclick = () => renderMatrix(scan);
   byId("candidate").onclick = () => renderMatrix(verification, true);
@@ -313,10 +378,16 @@ function addRecording() {
   audio.onpause = () => { listen.textContent = "Listen"; };
 }
 
+function isHeld({ verification, gate }) {
+  if (gate) return verification.status === "verified" && !readyGates.has(gate.status);
+  return Boolean(verification.gate?.project) && verification.gate.status !== "OK";
+}
+
 function decisionRow(index) {
-  const { scan, verification, note } = cycles[index];
-  const held = verification.gate?.project && verification.gate.status !== "OK";
-  const message = held ? "Download held by the project gate." : verification.reason ?? note;
+  const { scan, verification, note, gate } = cycles[index];
+  const held = isHeld(cycles[index]);
+  const heldMessage = gate ? gate.reason ?? "Held until SonarQube passes." : "Download held by the project gate.";
+  const message = held ? heldMessage : verification.reason ?? note;
   const button = element("button", "", "decision");
   const name = suiteName(scan.suite ?? report.id);
   const badge = held ? "needs-review" : verification.status;
@@ -333,19 +404,24 @@ function decisionRow(index) {
 
 function renderBriefing() {
   const queue = new Map();
-  cycles.forEach(({ scan, verification, patch }, i) => {
+  cycles.forEach(({ scan, verification, patch, gate }, i) => {
     if (verification.status === "no-candidate") return;
-    const key = [scan.suite, verification.status, verification.gate?.status, patch, verification.reason];
+    const key = [scan.suite, verification.status, gate?.status ?? verification.gate?.status, patch, verification.reason];
     queue.set(JSON.stringify(key), i);
   });
   if (!queue.size) return;
   byId("briefing").hidden = false;
-  const { orders, retests, holds } = report.counts;
+  const { orders, retests, holds, tirionRuns, pullRequests, merged } = report.counts;
   byId("queueTitle").textContent = "Review queue · " + queue.size + (queue.size === 1 ? " decision" : " decisions");
-  byId("overview").textContent = [
+  const overview = [
     orders + " orders checked", retests + " patched retests passed",
     holds + (holds === 1 ? " scan held for review" : " scans held for review")
-  ].join("  ·  ");
+  ];
+  const plural = (number, one, many) => number + " " + (number === 1 ? one : many);
+  if (tirionRuns) {
+    overview.push(plural(tirionRuns, "Tirion run", "Tirion runs"), plural(pullRequests, "pull request", "pull requests"), merged + " on staging");
+  }
+  byId("overview").textContent = overview.join("  ·  ");
   const panel = byId("decisions");
   const toggle = byId("inbox");
   for (const index of queue.values()) panel.append(decisionRow(index));
@@ -373,6 +449,9 @@ function initialize() {
     ["Orders checked", cycles.reduce((sum, cycle) => sum + cycle.scan.pairsChecked, 0)],
     ["Restarts", events.filter((event) => event.event === "shift-resumed").length]
   ];
+  if (report.counts.tirionRuns) {
+    metrics.push(["Tirion runs", report.counts.tirionRuns], ["Pull requests", report.counts.pullRequests], ["On staging", report.counts.merged]);
+  }
   for (const [label, value] of metrics) {
     const metric = element("div", "", "metric");
     metric.append(element("span", label), element("strong", value));

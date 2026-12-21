@@ -1,1 +1,0 @@
-Write exactly one JavaScript return statement with a semicolon. Keep all original identifiers in their original order. Object.assign needs an empty object as the fresh first argument. Replace an array's sort with toSorted, and reverse with toReversed, keeping the arguments unchanged. No markdown. If inappropriate respond NEEDS_REVIEW.
