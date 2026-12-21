@@ -5,6 +5,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { readJson, writeAtomic } from "./artifacts.mjs";
 
+// Retain the original UTF-16 order of persisted keys across machine locales.
+function compareKeys(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function suiteDigest(fixture) {
   const hash = createHash("sha256");
   const pending = [fixture];
@@ -18,14 +24,14 @@ function suiteDigest(fixture) {
       else if (entry.isFile()) files.push(path);
     }
   }
-  for (const file of files.sort()) {
+  for (const file of files.sort(compareKeys)) {
     hash.update(relative(fixture, file) + "\0").update(readFileSync(file)).update("\0");
   }
   return hash.digest("hex");
 }
 
 export function failureKey(fixture, scan) {
-  const orders = scan.witnesses.map(item => item.predecessor + "\u2192" + item.victim).sort();
+  const orders = scan.witnesses.map(item => item.predecessor + "\u2192" + item.victim).sort(compareKeys);
   return createHash("sha256").update(JSON.stringify([suiteDigest(fixture), orders])).digest("hex").slice(0, 12);
 }
 

@@ -23,7 +23,7 @@ git log -1 --format=%h                    # the patch was made against 55fe9fd
 git switch -c v0.2.2
 git apply --index /path/to/flake-watch-v0.2.2.patch
 npm ci
-npm test                                  # 80 tests pass
+npm test                                  # 81 tests pass
 git commit -m "Verify candidate contents and restrict automated merges to staging"
 git push -u origin v0.2.2
 ```

@@ -75,6 +75,10 @@ export function githubClient({ api, repository, token, request = fetch }) {
       const { data } = await call("GET", "/commits/" + sha + "/check-runs?per_page=100&check_name=" + encodeURIComponent(name));
       return data.check_runs ?? [];
     },
+    async checkAnnotations(checkId) {
+      const { data } = await call("GET", "/check-runs/" + Number(checkId) + "/annotations?per_page=50");
+      return data;
+    },
     async merge(base, head, message) {
       const { status, data } = await call("POST", "/merges", { base, head, commit_message: message }, [204, 409]);
       return { status, sha: data?.sha };

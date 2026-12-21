@@ -171,8 +171,23 @@ async function placeBranch(client, { branch, baseSha, files, message, logFile })
   return head;
 }
 
-async function repairRound(context, record, { client, settings, pull, head, repair, prefix }) {
-  const findings = await pullRequestFindings(settings.sonarApi, settings.project, pull.number);
+// Some networks block Sonar's Web API. Use annotations from the exact failed PR
+// check as repair hints only. They never replace the quality gate verdict.
+export async function repairFindings(client, settings, verdict) {
+  const findings = await pullRequestFindings(settings.sonarApi, settings.project, verdict.pullRequest);
+  if (findings.issues.length || findings.hotspots.length || !verdict.checkId) return findings;
+  const annotations = await client.checkAnnotations(verdict.checkId).catch(() => []);
+  for (const item of annotations) {
+    if (!item.path || !item.title) continue;
+    findings.issues.push({
+      path: item.path, line: item.start_line, rule: "SonarQube", message: plain(item.title)
+    });
+  }
+  return findings;
+}
+
+async function repairRound(context, record, { client, settings, pull, head, repair, prefix, failed }) {
+  const findings = await repairFindings(client, settings, failed);
   const handoff = makeVerifiedHandoff({ verified: false, refutation: {
     role: "SonarQube quality gate", reason: "The quality gate failed on pull request #" + pull.number + ".",
     evidence: describeFindings(findings)
@@ -213,9 +228,12 @@ async function confirmPullRequest(client, settings, { number, branch, head, file
     return "Someone pushed to " + branch + " after Flake Watch verified it. SonarQube passed " + short(head) +
       ", but pull request #" + number + " now points at " + short(pull.head.sha) + ". A person needs to look.";
   }
-  const changed = (await client.changedFiles(settings.base, head)).sort();
-  const verified = Object.keys(files).sort();
-  if (JSON.stringify(changed) !== JSON.stringify(verified)) {
+  const changed = await client.changedFiles(settings.base, head);
+  const verified = Object.keys(files);
+  const paths = new Set(changed);
+  if (changed.length !== verified.length || !verified.every(path => paths.has(path))) {
+    changed.sort((a, b) => a.localeCompare(b));
+    verified.sort((a, b) => a.localeCompare(b));
     return "Pull request #" + number + " changes " + changed.join(", ") + ", not only the verified " + verified.join(", ") + ".";
   }
   if (!(await sameContent(client, files, head))) return "The gated commit differs from the verified files.";
@@ -250,7 +268,7 @@ async function runGate(context, settings, repair, record) {
   let verdict = await waitForGate(client, settings, head, pull.number, logFile);
   record.rounds.push({ head, verdict });
   if (verdict.status === "ERROR" && repair && settings.repairs > 0) {
-    const result = await repairRound(context, record, { client, settings, pull, head, repair, prefix });
+    const result = await repairRound(context, record, { client, settings, pull, head, repair, prefix, failed: verdict });
     if (result.reason) return { ...record, status: "held", reason: result.reason };
     head = result.head;
     verdict = result.verdict ?? verdict;

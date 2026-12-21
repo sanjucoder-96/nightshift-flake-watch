@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { branchName, gateSettings, sonarVerdict } from "../src/gatekeeper.mjs";
+import { branchName, gateSettings, repairFindings, sonarVerdict } from "../src/gatekeeper.mjs";
 import { runCycle } from "../src/workflow.mjs";
 import { startGitHub } from "../test-support/github.mjs";
 import { assignFix, setEnv, standIns, suiteFiles } from "../test-support/stand-ins.mjs";
@@ -295,4 +295,22 @@ test("merge off checks the PR but leaves staging untouched", async context => {
   assert.equal(gate.status, "passed");
   assert.equal(gate.check.sha, gate.head);
   assert.equal(github.refs.has("night-shift/staging"), false);
+});
+
+test("a blocked Sonar API falls back to annotations on the failed check only", async context => {
+  const github = await startGitHub({ repository: "night/flake", project: "night_flake", files: {} });
+  context.after(() => github.close());
+  const settings = { sonarApi: github.url, project: "unavailable" };
+  const verdict = { pullRequest: 9, checkId: 345, status: "ERROR" };
+  const seen = [];
+  const client = { async checkAnnotations(id) {
+    seen.push(id);
+    return [{ path: "fixture/retry-policy.mjs", start_line: 4, title: "Copy the policy" }, {}];
+  } };
+  const result = await repairFindings(client, settings, verdict);
+  assert.deepEqual(seen, [345]);
+  assert.deepEqual(result.issues, [{ path: "fixture/retry-policy.mjs", line: 4, rule: "SonarQube", message: "Copy the policy" }]);
+  assert.equal(verdict.status, "ERROR");
+  const denied = { async checkAnnotations() { throw new Error("Unavailable"); } };
+  assert.deepEqual((await repairFindings(denied, settings, verdict)).issues, []);
 });

@@ -27,7 +27,7 @@ The morning report ([example from the tests](#inspect-a-run)) opens with what ha
 | Nothing merges until SonarQube passes | The gatekeeper merges only after SonarQube Cloud's own check on that pull request, at that exact commit, reports `Quality Gate passed`. It merges that commit by its SHA, and only into `night-shift/staging` | [src/gatekeeper.mjs](src/gatekeeper.mjs), `npm test` (gate tests) |
 | Agents read SonarQube results and act | A failed gate sends SonarQube's issues, hotspots and failed conditions back to Tirion as a verified handoff | `test/gatekeeper.test.mjs` |
 | Omega supervises Tirion and recovers from crashes | `SubagentSupervisor`, `LocalSandbox`, checkpoints after every step, and a restart that stops the Tirion process a crash left running | `npm run demo:recovery`, [src/fixer.mjs](src/fixer.mjs) |
-| Tests | 80 tests, no model or account needed | `npm ci && npm test` |
+| Tests | 81 tests, no model or account needed | `npm ci && npm test` |
 | The real Tirion CLI works with it | One cycle with the installed Tirion CLI, driven by a scripted model. This checks the plumbing only. | `npm run check:tirion` |
 
 ## Try it without a model
@@ -49,7 +49,7 @@ You need Node.js 22.18 or later, Git, the [Tirion](https://www.tirioncode.com/) 
 
 1. **Models.** Start a local OpenAI-compatible server for the Omega agents, for example llama.cpp:
    ```sh
-   llama-server -m /path/to/model.gguf --host 127.0.0.1 --port 9931 --alias qwen3-4b --ctx-size 8192 --parallel 1 --temp 0.05
+   llama-server -m /path/to/model.gguf --host 127.0.0.1 --port 9931 --alias qwen3-4b --ctx-size 16384 --parallel 1 --temp 0.05 --reasoning off
    ```
    Point Tirion's Build role at a model in Tirion's own settings, or in the environment, for example `TIRION_BUILD_PROVIDER_PROFILE=llamacpp TIRION_BUILD_BASE_MODEL=qwen3-4b LLAMACPP_BASE_URL=http://127.0.0.1:9931/v1`. A stronger model writes better fixes. Flake Watch passes Tirion only variables that start with `TIRION_`, known provider variables and names you list in `FLAKE_WATCH_TIRION_ENV`.
 2. **Check Tirion.** `npm run check:tirion` runs one cycle with your Tirion CLI and prints `PASS` when Tirion edited the sealed copy and every order passed.
@@ -67,7 +67,7 @@ You need Node.js 22.18 or later, Git, the [Tirion](https://www.tirioncode.com/) 
 7. **Run.** One visit to each suite, then the full night:
    ```sh
    T=../flake-watch-night-target
-   npm run shift -- --id smoke-v02 --minutes 0 --fixture $T/fixture
+   FLAKE_WATCH_MERGE=off npm run shift -- --id smoke-v022 --minutes 0 --fixture $T/fixture
    npm run shift -- --id night-v02 --fixture $T/fixture --fixture $T/examples/semver --fixture $T/examples/dayjs --fixture $T/examples/slugify
    npm run status -- night-v02 --watch
    npm run verify -- night-v02
