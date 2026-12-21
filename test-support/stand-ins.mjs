@@ -38,6 +38,7 @@ export async function standIns(context, { attempts = [{ edits: [assignFix] }], a
   writeFileSync(scenario, JSON.stringify({ attempts }));
   setEnv(context, {
     NIGHTSHIFT_MODEL_URL: model.url, TIRION_BIN: tirionDouble, FAKE_TIRION_SCENARIO: scenario,
+    FLAKE_WATCH_GIT_NAME: undefined, FLAKE_WATCH_GIT_EMAIL: undefined,
     FLAKE_WATCH_TIRION_ENV: "FAKE_TIRION_SCENARIO", FLAKE_WATCH_GITHUB_REPO: undefined, FLAKE_WATCH_GITHUB_TOKEN: undefined,
     SONAR_PROJECT_KEY: undefined, FLAKE_WATCH_TIRION_RETRIES: undefined, FLAKE_WATCH_REPO_ROOT: undefined, ...env
   });

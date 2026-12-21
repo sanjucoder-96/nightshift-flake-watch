@@ -20,7 +20,10 @@ function number(value, fallback) {
 }
 
 export function gateSettings(env = process.env) {
+  const name = env.FLAKE_WATCH_GIT_NAME?.trim();
+  const email = env.FLAKE_WATCH_GIT_EMAIL?.trim();
   const settings = {
+    identity: name || email ? { name, email } : undefined,
     repository: env.FLAKE_WATCH_GITHUB_REPO ?? "",
     token: env.FLAKE_WATCH_GITHUB_TOKEN ?? "",
     api: (env.FLAKE_WATCH_GITHUB_API || "https://api.github.com").replace(/\/$/, ""),
@@ -51,7 +54,14 @@ export function gateSettings(env = process.env) {
   } else if (env.FLAKE_WATCH_MERGE && !["on", "off"].includes(env.FLAKE_WATCH_MERGE)) {
     reason = "Set FLAKE_WATCH_MERGE to on or off.";
   }
+  if (!reason && settings.identity && !validIdentity(settings.identity)) {
+    reason = "Set both FLAKE_WATCH_GIT_NAME and FLAKE_WATCH_GIT_EMAIL with a GitHub noreply address.";
+  }
   return { ...settings, ready: !reason, reason };
+}
+
+function validIdentity({ name, email }) {
+  return name && !/[<>\r\n]/.test(name) && /^(?:[0-9]+\+)?[a-zA-Z0-9-]+@users\.noreply\.github\.com$/.test(email);
 }
 
 function sonarLink(check, origin, project) {
@@ -296,7 +306,7 @@ async function settleGate(client, settings, { record, pull, head, files, verdict
   if (!(await client.branchSha(stagingBranch))) await client.createBranch(stagingBranch, baseSha);
   if (await client.branchSha(baseBranch) !== baseSha) return stale;
   // Merge the exact commit that was verified and gated, never whatever the branch points at by now.
-  const merged = await client.merge(stagingBranch, head, "Merge gated Flake Watch fix #" + pull.number + " (" + short(head) + ") into " + settings.staging);
+  const merged = await client.merge(stagingBranch, head, "Merge gated Flake Watch fix #" + pull.number + " (" + short(head) + ") into " + settings.staging, { baseSha, files });
   if (merged.status === 409) return { ...record, status: "held", reason: "The fix conflicts with " + settings.staging + ". A person needs to merge it." };
   return { ...record, status: "merged", mergeSha: merged.sha, mergedHead: head, reason: "SonarQube passed. The fix is on " + settings.staging + " for review." };
 }

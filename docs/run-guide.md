@@ -70,9 +70,13 @@ Copy `.env.example` to `.env` in the Flake Watch folder and fill it in. `.env` i
 | --- | --- |
 | `FLAKE_WATCH_GITHUB_REPO` | `<you>/flake-watch-night-target` |
 | `FLAKE_WATCH_GITHUB_TOKEN` | the token from step 2 |
+| `FLAKE_WATCH_GIT_NAME` | your Git display name |
+| `FLAKE_WATCH_GIT_EMAIL` | your GitHub noreply address from Settings → Emails |
 | `SONAR_PROJECT_KEY` | the night repository's key |
 | `FLAKE_WATCH_REPO_ROOT` | the full path to `flake-watch-night-target` |
 | Model and `TIRION_*` lines | as in the README |
+
+Set both identity fields before publishing to keep your primary email private. Flake Watch then sets both author and committer for fixes and staging merges. Staging keeps unrelated changes and holds conflicting edits for review. With both fields empty GitHub chooses the identity and may publish your primary email.
 
 Load it into each terminal you use:
 

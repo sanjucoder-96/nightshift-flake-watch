@@ -60,10 +60,12 @@ You need Node.js 22.18 or later, Git, the [Tirion](https://www.tirioncode.com/) 
    ```sh
    export FLAKE_WATCH_GITHUB_REPO=owner/flake-watch-night-target
    export FLAKE_WATCH_GITHUB_TOKEN=...   # never passed to Tirion
+   export FLAKE_WATCH_GIT_NAME="Your Git display name"
+   export FLAKE_WATCH_GIT_EMAIL=12345+owner@users.noreply.github.com
    export SONAR_PROJECT_KEY=owner_flake-watch-night-target
    export FLAKE_WATCH_REPO_ROOT=../flake-watch-night-target
    ```
-   Without these, Flake Watch still fixes and verifies, and the patch waits in the morning report. You can also keep the settings in `.env`, which Git ignores, and load it with `set -a; . ./.env; set +a`.
+   Use your own noreply address from [GitHub email settings](https://github.com/settings/emails). Omitting both Git identity fields lets GitHub publish your primary email. Without repository credentials, Flake Watch still fixes and verifies, and the patch waits in the morning report. You can also keep the settings in `.env`, which Git ignores, and load it with `set -a; . ./.env; set +a`.
 7. **Run.** One visit to each suite, then the full night:
    ```sh
    T=../flake-watch-night-target

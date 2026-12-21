@@ -160,7 +160,7 @@ export async function startGitHub({
     if (!commits.has(base) || !commits.has(head)) return send(404, { message: "Not Found" });
     const shared = ancestors(base);
     const queue = [head];
-    let mergeBase;
+    let mergeBase = ancestors(head).has(base) ? base : undefined;
     while (queue.length && !mergeBase) {
       const sha = queue.shift();
       if (shared.has(sha)) mergeBase = sha;
@@ -169,7 +169,7 @@ export async function startGitHub({
     const before = trees.get(commits.get(mergeBase).tree.sha);
     const after = trees.get(commits.get(head).tree.sha);
     const paths = new Set([...Object.keys(before), ...Object.keys(after)]);
-    return send(200, { files: [...paths].filter(path => before[path] !== after[path]).map(filename => ({ filename })) });
+    return send(200, { merge_base_commit: { sha: mergeBase }, files: [...paths].filter(path => before[path] !== after[path]).map(filename => ({ filename })) });
   }
 
   function merge(match, url, body, send) {

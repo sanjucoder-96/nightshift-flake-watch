@@ -131,11 +131,11 @@ test("only SonarQube Cloud's check for this project, this pull request and this 
 const fixBranch = github => [...github.refs.keys()].find(name => name.startsWith("flake-watch/"));
 
 test("a branch analysis never stands in for the pull request's gate", async context => {
-  const { github, doubles } = await gated(context, { verdicts: ["success"], analyses: ["branch"] });
+  const { github, doubles } = await gated(context, { verdicts: ["success"], analyses: ["branch"], env: { FLAKE_WATCH_GATE_WAIT_MINUTES: "0" } });
   const handoff = await runCycle(doubles.cycleOptions("fixture"));
   const gate = doubles.read(1, "gate.json");
   assert.equal(gate.status, "pending");
-  assert.match(gate.reason, /^SonarQube had not reported on pull request #1 within 1 minute\. SonarQube has analyzed this commit, but not yet as pull request #1\. A branch analysis does not count\./);
+  assert.match(gate.reason, /^SonarQube had not reported on pull request #1 within 0 minutes\. SonarQube has analyzed this commit, but not yet as pull request #1\. A branch analysis does not count\./);
   assert.equal(github.refs.has("night-shift/staging"), false);
   assert.match(handoff.note, /SonarQube has not reported on pull request #1 yet/);
 });
@@ -313,4 +313,79 @@ test("a blocked Sonar API falls back to annotations on the failed check only", a
   assert.equal(verdict.status, "ERROR");
   const denied = { async checkAnnotations() { throw new Error("Unavailable"); } };
   assert.deepEqual((await repairFindings(denied, settings, verdict)).issues, []);
+});
+
+const privateIdentity = { FLAKE_WATCH_GIT_NAME: "Example Dev", FLAKE_WATCH_GIT_EMAIL: "123+dev@users.noreply.github.com" };
+const stage = "night-shift/staging";
+const policy = "fixture/retry-policy.mjs";
+
+test("incomplete identity settings and personal email addresses disable publication", () => {
+  const config = { FLAKE_WATCH_GITHUB_REPO: "night/flake", FLAKE_WATCH_GITHUB_TOKEN: "test", SONAR_PROJECT_KEY: "night_flake" };
+  for (const invalid of [{ FLAKE_WATCH_GIT_NAME: "" }, { FLAKE_WATCH_GIT_EMAIL: "" },
+    { FLAKE_WATCH_GIT_EMAIL: "dev@example.org" }, { FLAKE_WATCH_GIT_NAME: "Dev\nExtra" }]) {
+    assert.equal(gateSettings({ ...config, ...privateIdentity, ...invalid }).ready, false);
+  }
+});
+
+test("private commits keep both identities through repair and staging, preserving other staged files", async context => {
+  const { github, doubles } = await gated(context, { verdicts: ["failure", "success"], env: privateIdentity });
+  const base = github.refs.get("main");
+  github.refs.set(stage, base);
+  const previous = github.push(stage, { "notes.md": "keep" });
+  await runCycle(doubles.cycleOptions("fixture"));
+  const gate = doubles.read(1, "gate.json");
+  assert.equal(gate.status, "merged");
+  const commits = github.requests.filter(r => r.method === "POST" && r.path.endsWith("/git/commits"));
+  assert.equal(commits.length, 3);
+  for (const { body } of commits) {
+    assert.deepEqual(body.author, { name: privateIdentity.FLAKE_WATCH_GIT_NAME, email: privateIdentity.FLAKE_WATCH_GIT_EMAIL });
+    assert.deepEqual(body.committer, body.author);
+  }
+  assert.deepEqual(commits.at(-1).body.parents, [previous, gate.head]);
+  assert.equal(github.requests.some(r => r.path.endsWith("/merges")), false);
+  assert.equal(github.requests.filter(r => r.method === "PATCH").every(r => r.body.force === false), true);
+  assert.equal(github.refs.get("main"), base);
+  assert.equal(github.refs.get(stage), gate.mergeSha);
+  assert.equal(github.fileAt(stage, "notes.md"), "keep");
+  assert.equal(github.fileAt(stage, policy), github.fileAt(gate.branch, policy));
+});
+
+test("private staging refuses conflicting file contents", async context => {
+  const { github, doubles } = await gated(context, { env: privateIdentity });
+  github.refs.set(stage, github.refs.get("main"));
+  const prior = github.push(stage, { [policy]: "another fix" });
+  await runCycle(doubles.cycleOptions("fixture"));
+  assert.equal(doubles.read(1, "gate.json").status, "held");
+  assert.equal(github.refs.get(stage), prior);
+});
+
+test("private staging stops if the destination advances while creating the merge commit", async context => {
+  const { github, doubles } = await gated(context, {
+    env: privateIdentity, beforeRequest(method, path, body) {
+      if (method === "POST" && body?.parents?.length === 2) github.push(stage, { "notes.md": "late change" });
+    }
+  });
+  await runCycle(doubles.cycleOptions("fixture"));
+  assert.equal(doubles.read(1, "gate.json").status, "held");
+  assert.equal(github.fileAt(stage, "notes.md"), "late change");
+  assert.equal(github.fileAt(stage, policy), original);
+});
+
+test("revisiting a gated fix neither duplicates its staging commit nor reapplies a revert", async context => {
+  const { github, doubles } = await gated(context, { env: privateIdentity });
+  await runCycle(doubles.cycleOptions("fixture"));
+  const first = doubles.read(1, "gate.json");
+  assert.equal(first.status, "merged");
+  const revisit = async () => {
+    const next = await standIns(context);
+    useGitHub(context, github, privateIdentity);
+    await runCycle(next.cycleOptions("fixture"));
+    return next.read(1, "gate.json");
+  };
+  const repeated = await revisit();
+  assert.equal(repeated.status, "merged");
+  assert.equal(repeated.mergeSha, first.mergeSha);
+  const reverted = github.push(stage, { [policy]: original });
+  assert.equal((await revisit()).status, "held");
+  assert.equal(github.refs.get(stage), reverted);
 });
