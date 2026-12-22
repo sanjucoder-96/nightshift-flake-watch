@@ -1,0 +1,8 @@
+{
+  "status": "rejected",
+  "attempt": 2,
+  "trigger": "verifier",
+  "files": [],
+  "changedLines": 0,
+  "reusedFrom": 12
+}

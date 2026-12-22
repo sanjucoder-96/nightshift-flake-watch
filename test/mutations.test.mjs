@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inspectModule } from "../src/mutations.mjs";
 import { diagnose } from "../src/diagnosis.mjs";
 import { probe } from "../src/probe.mjs";
-import { proposeRepair, verifyRepair } from "../src/repair.mjs";
+import { runCycle } from "../src/workflow.mjs";
+import { root, standIns } from "../test-support/stand-ins.mjs";
 
 function site(line, binding = "const list = [2, 1];", parameter = "") {
   return inspectModule(binding + "\nexport function read(" + parameter + ") {\n  " + line + "\n}\n", "list.mjs")[0];
@@ -30,52 +31,49 @@ test("only direct calls on module arrays qualify for copy-on-write", () => {
   assert.equal(site("return list.reverse();", "const list = {};"), undefined);
 });
 
-test("release sorting preserves its comparator and the exported patch applies at the project root", async context => {
-  const directory = mkdtempSync(join(process.cwd(), ".test-semver-"));
-  const old = process.env.TIRION_BIN;
-  context.after(() => {
-    if (old) process.env.TIRION_BIN = old;
-    else delete process.env.TIRION_BIN;
-    rmSync(directory, { recursive: true, force: true });
-  });
-  process.env.TIRION_BIN = join(directory, "review");
-  const respond = line => writeFileSync(process.env.TIRION_BIN, "#!/bin/sh\necho '" + line + "'\n", { mode: 0o700 });
+test("release sorting: Tirion's copy-on-write fix passes all 12 orders and the patch applies at the project root", async context => {
   const fixture = "examples/semver";
   const original = readFileSync(join(fixture, "releases.mjs"));
   const scan = probe(fixture);
   const diagnosis = diagnose(fixture, scan);
+  assert.equal(diagnosis.action, "propose");
   assert.equal(diagnosis.site.receiver, "releases");
   assert.equal(diagnosis.site.line, 7);
   assert.equal(scan.pairsChecked, 12);
   assert.equal(scan.witnesses.length, 2);
   assert.equal(diagnose(fixture, { ...scan, intermittent: [["count"]] }).action, "needs-review");
-  const args = [fixture, directory, scan.witnesses[0], "Review the ordering"];
-  const stale = await proposeRepair(...args, { ...diagnosis.site, line: 10 });
-  assert.equal(stale.status, "needs-review");
-  respond("return releases.toSorted();");
-  assert.equal((await proposeRepair(...args)).status, "needs-review");
-  assert.equal(existsSync(join(directory, "candidate.patch")), false);
-  rmSync(join(directory, "proposal.json"));
-  respond("return releases.toSorted(compare);");
-  const proposal = await proposeRepair(...args, diagnosis.site);
-  const after = verifyRepair(directory, proposal);
+  const edit = { path: "releases.mjs", search: "releases.sort(compare)", replace: "releases.toSorted(compare)" };
+  const doubles = await standIns(context, { attempts: [{ edits: [edit] }] });
+  const options = doubles.cycleOptions(fixture, "semver");
+  await runCycle(options);
+  const after = doubles.read(1, "verification.json");
   assert.equal(after.status, "verified");
   assert.equal(after.pairsChecked, 12);
   assert.deepEqual(after.witnesses, []);
   assert.deepEqual(readFileSync(join(fixture, "releases.mjs")), original);
-  execFileSync("git", ["apply", "--check", join(directory, proposal.patch)]);
+  execFileSync("/usr/bin/git", ["apply", "--check", join(options.directory, "candidate.patch")], { cwd: root });
 });
 
-test("native library calls produce source hints without a repair", () => {
+test("native suites get the library call as a hint, and Tirion's cleanup fixes the order", async context => {
   for (const [name, kind, first] of [["dayjs", "dayjs.locale", "french"], ["slugify", "slugify.extend", "custom"]]) {
     const directory = "examples/" + name;
     const scan = probe(directory);
     assert.equal(scan.witnesses.length, 1);
     const diagnosis = diagnose(directory, scan);
-    assert.equal(diagnosis.action, "needs-review");
+    assert.equal(diagnosis.action, "propose");
     assert.equal(diagnosis.site.kind, kind);
     assert.equal(diagnosis.site.filename, first + ".test.mjs");
     assert.equal(diagnosis.site.line > 0, true);
     assert.equal(diagnose(directory, { ...scan, witnesses: [] }).action, "no-candidate");
   }
+  const cleanup = {
+    path: "french.test.mjs", search: 'invoice", () => {\n  dayjs.locale("fr");',
+    replace: 'invoice", (t) => {\n  dayjs.locale("fr");\n  t.after(() => dayjs.locale("en"));'
+  };
+  const doubles = await standIns(context, { attempts: [{ edits: [cleanup] }] });
+  const handoff = await runCycle(doubles.cycleOptions("examples/dayjs", "dayjs"));
+  assert.equal(doubles.read(1, "fix.json").status, "candidate");
+  assert.equal(doubles.read(1, "verification.json").status, "verified");
+  assert.match(handoff.note, /passed all 6 orders/);
+  assert.match(doubles.tirionPrompt(1), /Restore the shared state inside the test that changes it/);
 });

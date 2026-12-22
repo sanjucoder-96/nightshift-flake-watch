@@ -1,0 +1,68 @@
+{
+  "runner": "node:test",
+  "cases": [
+    "custom.test.mjs",
+    "default.test.mjs",
+    "plain.test.mjs"
+  ],
+  "isolated": 3,
+  "pairsChecked": 6,
+  "suite": "slugify",
+  "failureKey": "a16db9b80389",
+  "orders": [
+    {
+      "order": [
+        "default.test.mjs",
+        "custom.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "default.test.mjs",
+        "plain.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "plain.test.mjs",
+        "custom.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "plain.test.mjs",
+        "default.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "custom.test.mjs",
+        "default.test.mjs"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "order": [
+        "custom.test.mjs",
+        "plain.test.mjs"
+      ],
+      "status": "passed"
+    }
+  ],
+  "witnesses": [
+    {
+      "predecessor": "custom.test.mjs",
+      "victim": "default.test.mjs",
+      "test": "use the default symbol map",
+      "expected": "'unicode-love-is'",
+      "observed": "'unicode-love-is-radioactive'",
+      "reproductions": 2
+    }
+  ],
+  "intermittent": [],
+  "persistentFailures": []
+}

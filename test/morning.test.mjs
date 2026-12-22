@@ -12,7 +12,7 @@ const recorded = payload(readFileSync("runs/rotating-retry/report.html", "utf8")
 
 test("the briefing keeps all 84 cycles separate from unique failures and patches", () => {
   const expected = { orders: 630, uniqueFailures: 8, uniquePatches: 2, retests: 372, holds: 43 };
-  assert.deepEqual(morningCounts(recorded.cycles), expected);
+  assert.deepEqual(morningCounts(recorded.cycles), { ...expected, tirionRuns: 0, pullRequests: 0, merged: 0 });
   const { counts, recording, ...data } = payload(readFileSync("docs/morning-report.html", "utf8"));
   assert.deepEqual(data, recorded);
   assert.deepEqual(counts, expected);
@@ -28,6 +28,12 @@ test("a gate hold or a failed verification never adds a patch to the ready count
   for (const gate of [undefined, { status: "ERROR" }, { status: "pending" }]) {
     assert.equal(morningCounts([changed("verified", gate)]).uniquePatches, 0);
   }
+  const gated = (status, gate) => ({ ...cycle, verification: { ...cycle.verification, status }, gate });
+  for (const status of ["held", "pending", "unconfigured", "closed", "error"]) {
+    assert.equal(morningCounts([gated("verified", { status })]).uniquePatches, 0);
+  }
+  assert.equal(morningCounts([gated("verified", { status: "merged", pr: { number: 3 } })]).uniquePatches, 1);
+  assert.equal(morningCounts([gated("verified", { status: "merged", pr: { number: 3 } })]).merged, 1);
   const failed = morningCounts([changed("failed", { status: "OK" })]);
   assert.equal(failed.uniquePatches, 0);
   assert.equal(failed.retests, 0);

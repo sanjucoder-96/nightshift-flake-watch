@@ -1,27 +1,32 @@
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import {
   AgentWorkflowRunner, ChatCompletionsCompatibleProvider, OmegaRuntime, ProviderRegistry,
   ToolRegistry, agentStep, defineWorkflow, inputStep, outputStep, tool, toolStep
 } from "@future-agi/omega-core";
-import { readQualityGate, revisionGate } from "./quality.mjs";
 import { probe } from "./probe.mjs";
 import { diagnose } from "./diagnosis.mjs";
-import { proposeRepair, verifyRepair } from "./repair.mjs";
+import { requestFix, saveFix, tirionAttempt } from "./fixer.mjs";
+import { proof, verifyCandidate, verifyFix } from "./verifier.mjs";
+import { gateFix } from "./gatekeeper.mjs";
+import { failureKey, ledgerEntry, recordOutcome, reusable } from "./ledger.mjs";
 import { writeAtomic, readJson, logEvent } from "./artifacts.mjs";
 
+// Roles: the scanner and verifier are deterministic tools, Triage and Handoff are Omega agents on a
+// local model, and Tirion is the only role that writes code, supervised as an Omega subagent.
 function buildWorkflow() {
   const model = new ChatCompletionsCompatibleProvider({
     id: "local-qwen",
     baseUrl: process.env.NIGHTSHIFT_MODEL_URL || "http://127.0.0.1:9931/v1",
     model: process.env.NIGHTSHIFT_MODEL || "qwen3-4b",
-    defaultMaxOutputTokens: 128,
+    defaultMaxOutputTokens: 160,
     totalTimeoutMs: 180_000
   });
 
   const triageSpec = {
     id: "triage",
     name: "Triage",
-    instructions: "Explain the failure in one sentence using the exact receiver and statement in diagnosis.site. Name the predecessor and victim. For a library call, state a hypothesis only. If no site exists, describe the observation without guessing a cause. Do not invent variables.",
+    instructions: "Explain the failure for the engineer who will fix it, in one or two sentences, using the exact receiver and statement in diagnosis.site when there is one. Name the predecessor and the victim. For a library call, state a hypothesis only. If no site exists, describe the observation without guessing a cause. Do not invent variables.",
     model: model.id,
     tools: []
   };
@@ -29,7 +34,7 @@ function buildWorkflow() {
   const handoffSpec = {
     id: "handoff",
     name: "Handoff",
-    instructions: "Choose the most useful review step from the evidence. For a verified patch answer only CONTRACT if the caller might expect mutation, or REGRESSION if the observed order needs a regression test. For other results answer only ISOLATION. Do not claim a change or merge.",
+    instructions: "Write the morning note for the developer in at most two sentences, using only the evidence: which order failed, what Tirion changed, whether every order passed on the copy, and what the SonarQube gate decided on the pull request. Name the pull request number when there is one. Never claim a merge, a pass or a pull request that the evidence does not show.",
     model: model.id,
     tools: []
   };
@@ -41,8 +46,10 @@ function buildWorkflow() {
       inputStep(),
       toolStep("scan", "scan", { arguments: {} }),
       agentStep("triage", triageSpec, { input: "Scan evidence: {{nodes.scan.content.summary}}" }),
-      toolStep("repair", "repair", { arguments: { analysis: "{{nodes.triage.content}}" } }),
-      agentStep("handoff", handoffSpec, { input: "Evidence and repair verification: {{nodes.repair.content.summary}}" }),
+      toolStep("fix", "fix", { arguments: { analysis: "{{nodes.triage.content}}" } }),
+      toolStep("verify", "verify", { arguments: { analysis: "{{nodes.triage.content}}" } }),
+      toolStep("gate", "gate", { arguments: { analysis: "{{nodes.triage.content}}" } }),
+      agentStep("handoff", handoffSpec, { input: "Evidence: {{nodes.gate.content.summary}}" }),
       outputStep("output", { inputFrom: "nodes.handoff.content" })
     ]
   }).workflow;
@@ -58,17 +65,82 @@ function compactEvidence(scan) {
   };
 }
 
-function buildTools({ fixture, directory, logFile, offset, revision, suite }) {
+function compactFix(fix) {
+  return {
+    status: fix.status, attempt: fix.attempt, trigger: fix.trigger, files: fix.files, changedLines: fix.changedLines,
+    tirionSession: fix.tirion?.session, tirionNote: fix.tirion?.finalText, reason: fix.reason, reusedFrom: fix.reusedFrom
+  };
+}
+
+// A repeated failure reuses the earlier cycle's fix, verification and settled gate.
+function reuseEarlier(context, entry) {
+  const from = join(context.runDirectory, "cycle-" + entry.cycle);
+  const earlier = readJson(join(from, "fix.json"));
+  const local = name => relative(context.directory, join(from, name)).split("\\").join("/");
+  const fix = { ...earlier, reusedFrom: entry.cycle };
+  if (earlier.workspace) fix.workspace = local(earlier.workspace);
+  if (earlier.patch) fix.patch = local(earlier.patch);
+  const verification = readJson(join(from, "verification.json"));
+  if (verification) writeAtomic(join(context.directory, "verification.json"), JSON.stringify({ ...verification, reusedFrom: entry.cycle }));
+  // A settled gate is reused. A pending or failed call is checked again on this visit.
+  const gateCycle = entry.gateCycle ?? entry.cycle;
+  const gate = readJson(join(context.runDirectory, "cycle-" + gateCycle, "gate.json"));
+  if (gate && settledGates.has(gate.status)) {
+    writeAtomic(join(context.directory, "gate.json"), JSON.stringify({ ...gate, reusedFrom: gateCycle }));
+  }
+  return saveFix(context.directory, fix);
+}
+
+const settledGates = new Set(["merged", "passed", "held", "closed", "unconfigured", "stale-base", "skipped"]);
+
+async function sonarRepair(context, handoff) {
+  const current = readJson(join(context.directory, "fix.json"));
+  const repaired = await tirionAttempt(context, { trigger: "sonarqube", handoff, base: current });
+  logEvent(context.logFile, "fix-finished", compactFix(repaired));
+  const verification = verifyCandidate(context.directory, repaired);
+  logEvent(context.logFile, "verify-finished", {
+    status: verification.status, retestedOrders: verification.pairsChecked, remaining: verification.witnesses?.length, trigger: "sonarqube"
+  });
+  if (verification.status === "verified") {
+    saveFix(context.directory, { ...repaired, previous: current.attempt });
+    verification.handoff = proof(context, repaired, verification);
+    writeAtomic(join(context.directory, "verification.json"), JSON.stringify(verification));
+  }
+  return { fix: repaired, verification };
+}
+
+function cycleSummary(context, gate) {
+  const fix = readJson(join(context.directory, "fix.json"));
+  const verification = readJson(join(context.directory, "verification.json"));
+  return {
+    fix, verification,
+    result: {
+      scan: compactEvidence(context.scan), diagnosis: context.scan.diagnosis, fix: compactFix(fix),
+      status: verification.status, retestedOrders: verification.pairsChecked, remaining: verification.witnesses?.length,
+      gate: gate.status, pullRequest: gate.pr?.number, sonarqube: gate.check?.status
+    }
+  };
+}
+
+function buildTools(options) {
+  const { fixture, directory, logFile, offset, suite } = options;
+  const runDirectory = options.runDirectory ?? dirname(directory);
   const scanFile = join(directory, "scan.json");
+  const context = analysis => ({
+    fixture, suite, directory, logFile, runDirectory, analysis,
+    runId: options.runId ?? basename(runDirectory), cycle: options.cycle ?? 1,
+    scan: readJson(scanFile), failureKey: readJson(scanFile).failureKey
+  });
   const tools = new ToolRegistry();
   tools.register(tool({
     name: "scan",
-    description: "Scan a fixture for flake issues",
+    description: "Run every test alone and in every order, and confirm each failure twice",
     inputSchema: {},
     execute() {
       const result = readJson(scanFile) ?? probe(fixture, offset);
       result.suite = suite;
       result.diagnosis ??= diagnose(fixture, result);
+      result.failureKey ??= failureKey(fixture, result);
       writeAtomic(scanFile, JSON.stringify(result));
       const evidence = { ...compactEvidence(result), diagnosis: result.diagnosis };
       logEvent(logFile, "scan-finished", evidence);
@@ -77,31 +149,55 @@ function buildTools({ fixture, directory, logFile, offset, revision, suite }) {
   }));
 
   tools.register(tool({
-    name: "repair",
-    description: "Propose and verify a repair based on scan evidence",
+    name: "fix",
+    description: "Ask Tirion, supervised by Omega, to write a fix in a sealed copy of the suite",
     inputSchema: { analysis: "string" },
     async execute({ analysis }) {
-      const scan = readJson(scanFile);
-      const witness = scan.witnesses[0];
-      logEvent(logFile, "repair-in-flight", { analysis });
-      const { SONAR_PROJECT_KEY: project, SONAR_GITHUB_REPO: repo } = process.env;
-      const gate = project && repo ? await revisionGate(project, repo, revision) : await readQualityGate(project);
-      logEvent(logFile, "sonarqube", gate);
-      const diagnosis = scan.diagnosis ?? diagnose(fixture, scan);
-      const proposal = diagnosis.action === "propose"
-        ? await proposeRepair(fixture, directory, witness, analysis, diagnosis.site)
-        : { status: diagnosis.action, reason: diagnosis.reason };
-      writeAtomic(join(directory, "proposal.json"), JSON.stringify(proposal));
-      logEvent(logFile, proposal.requested ? "tirion-review" : "repair-skipped", {
-        status: proposal.status, decision: proposal.decision, reason: proposal.reason
-      });
-      const verification = { ...verifyRepair(directory, proposal), gate };
-      writeAtomic(join(directory, "verification.json"), JSON.stringify(verification));
+      const cycleContext = context(analysis);
+      const entry = ledgerEntry(runDirectory, cycleContext.failureKey);
+      const fresh = !existsSync(join(directory, "fix.json"));
+      const reuse = fresh && cycleContext.scan.witnesses.length > 0 && reusable(entry);
+      if (fresh) logEvent(logFile, "fix-started", { analysis, reuseFromCycle: reuse ? entry.cycle : undefined });
+      const fix = reuse ? reuseEarlier(cycleContext, entry) : await requestFix(cycleContext);
+      const result = compactFix(fix);
+      logEvent(logFile, "fix-finished", result);
+      return { summary: JSON.stringify(result) };
+    }
+  }));
+
+  tools.register(tool({
+    name: "verify",
+    description: "Run every ordered pair on Tirion's copy and send a failed edit back to Tirion once",
+    inputSchema: { analysis: "string" },
+    async execute({ analysis }) {
+      const verification = await verifyFix(context(analysis));
       const result = {
-        analysis, scan: compactEvidence(scan), diagnosis, status: verification.status,
-        retestedOrders: verification.pairsChecked, remaining: verification.witnesses?.length,
-        mainQualityGate: gate.status
+        status: verification.status, retestedOrders: verification.pairsChecked,
+        remaining: verification.witnesses?.length, reason: verification.reason, reusedFrom: verification.reusedFrom
       };
+      logEvent(logFile, "verify-finished", result);
+      return { summary: JSON.stringify(result) };
+    }
+  }));
+
+  tools.register(tool({
+    name: "gate",
+    description: "Open a pull request and merge into staging only after SonarQube's gate passes",
+    inputSchema: { analysis: "string" },
+    async execute({ analysis }) {
+      const cycleContext = context(analysis);
+      const gate = await gateFix(cycleContext, { repair: handoff => sonarRepair(cycleContext, handoff) });
+      logEvent(logFile, "gate-finished", {
+        status: gate.status, pr: gate.pr, branch: gate.branch, sonarqube: gate.check?.status, reason: gate.reason
+      });
+      const { fix, verification, result } = cycleSummary(cycleContext, gate);
+      if (!fix.reusedFrom && cycleContext.scan.witnesses.length) {
+        recordOutcome(runDirectory, cycleContext.failureKey, {
+          cycle: cycleContext.cycle, suite, fix: fix.status, verification: verification.status, gate: gate.status, gateCycle: undefined
+        });
+      } else if (fix.reusedFrom && !gate.reusedFrom) {
+        recordOutcome(runDirectory, cycleContext.failureKey, { gate: gate.status, gateCycle: cycleContext.cycle, reused: true });
+      }
       logEvent(logFile, "repair-finished", result);
       return { summary: JSON.stringify(result) };
     }
@@ -138,15 +234,35 @@ export async function runCycle(options) {
   return handoffNote(directory, result.output);
 }
 
-// A generated note may imply a patch exists. Only present it for a verified candidate.
+function outcomeNote(gate, verification) {
+  const passed = "Tirion's fix passed all " + verification.pairsChecked + " orders on a copy";
+  const pull = gate.pr ? " on pull request #" + gate.pr.number : "";
+  switch (gate.status) {
+    case "merged": return passed + " and SonarQube's gate" + pull + ". It is on " + gate.staging + " for your review.";
+    case "passed": return passed + " and SonarQube's gate" + pull + ". It waits for your review.";
+    case "pending": return passed + ". SonarQube has not reported" + pull + " yet.";
+    case "held": return passed + ", but it stays out of " + gate.staging + ". " + gate.reason;
+    case "unconfigured": return passed + ". Pull requests are off, so the patch waits in this report.";
+    default: return passed + ". " + (gate.reason ?? "");
+  }
+}
+
+// The measured outcome comes first. The agent's draft is kept next to it, never in its place.
 export function handoffNote(directory, draft) {
-  const { status } = readJson(join(directory, "verification.json"));
-  if (status === "verified") return draft;
-  if (status === "failed") return "The proposed edit failed verification. Do not apply it.";
+  const verification = readJson(join(directory, "verification.json"));
+  const gate = readJson(join(directory, "gate.json"));
   const { witnesses, diagnosis } = readJson(join(directory, "scan.json"));
-  if (!witnesses.length) return "No order dependency was confirmed. No patch was created.";
-  const { predecessor, victim } = witnesses[0];
-  if (diagnosis?.site) return victim + " failed twice after " + predecessor + ". " + diagnosis.reason + " No patch was created.";
-  return victim + " passed alone and failed twice after " + predecessor +
-    ". Check which settings the first test leaves behind. No patch was created.";
+  let note;
+  if (verification.status === "verified") {
+    note = outcomeNote(gate ?? { status: "unconfigured" }, verification);
+  } else if (witnesses.length) {
+    const { predecessor, victim } = witnesses[0];
+    const reason = verification.status === "failed"
+      ? "Tirion's fix still failed " + (verification.witnesses?.length ?? "some") + " orders, so it was not proposed."
+      : verification.reason ?? diagnosis?.reason ?? "";
+    note = victim + " failed twice after " + predecessor + ". " + reason + " No patch was proposed.";
+  } else {
+    note = "No order dependency was confirmed. Nothing was sent to Tirion.";
+  }
+  return { note: note.replaceAll(/\s+/g, " ").trim(), agentNote: typeof draft === "string" ? draft : undefined };
 }

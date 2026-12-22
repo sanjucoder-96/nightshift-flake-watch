@@ -1,0 +1,56 @@
+{
+  "runner": "adapter",
+  "cases": [
+    "fastMode",
+    "bulkMode",
+    "productionDefaults"
+  ],
+  "isolated": 3,
+  "pairsChecked": 6,
+  "digest": "763933e0a7da2b9f79ebcbb883826f0e81cb3ead85c8231ad7228d721153f201",
+  "status": "verified",
+  "orders": [
+    {
+      "order": [
+        "fastMode",
+        "bulkMode"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "fastMode",
+        "productionDefaults"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "bulkMode",
+        "fastMode"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "bulkMode",
+        "productionDefaults"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "productionDefaults",
+        "fastMode"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "productionDefaults",
+        "bulkMode"
+      ],
+      "status": "passed"
+    }
+  ]
+}

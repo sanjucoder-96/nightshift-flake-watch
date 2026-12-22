@@ -1,0 +1,16 @@
+{
+  "status": "pending",
+  "repository": "sanjucoder-96/flake-watch-night-target",
+  "base": "main",
+  "staging": "night-shift/staging",
+  "branch": "flake-watch/fixture-f7ca541dc1cf",
+  "baseSha": "e0e8774b79ccec4cd1c7882cf5c13f8946a09b1e",
+  "pr": {
+    "number": 1,
+    "url": "https://github.com/sanjucoder-96/flake-watch-night-target/pull/1"
+  },
+  "head": "fc5de14f6ee810061212024260465aad04283261",
+  "check": {
+    "status": "pending"
+  }
+}

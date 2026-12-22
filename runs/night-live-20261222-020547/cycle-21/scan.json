@@ -1,0 +1,112 @@
+{
+  "runner": "adapter",
+  "cases": [
+    "fastMode",
+    "bulkMode",
+    "productionDefaults"
+  ],
+  "isolated": 3,
+  "pairsChecked": 6,
+  "suite": "fixture",
+  "failureKey": "f7ca541dc1cf",
+  "orders": [
+    {
+      "order": [
+        "productionDefaults",
+        "bulkMode"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "fastMode",
+        "bulkMode"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "order": [
+        "fastMode",
+        "productionDefaults"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "order": [
+        "bulkMode",
+        "fastMode"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "order": [
+        "bulkMode",
+        "productionDefaults"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "order": [
+        "productionDefaults",
+        "fastMode"
+      ],
+      "status": "passed"
+    }
+  ],
+  "witnesses": [
+    {
+      "predecessor": "fastMode",
+      "victim": "bulkMode",
+      "expected": {
+        "maxAttempts": 7,
+        "delayMs": 25
+      },
+      "observed": {
+        "maxAttempts": 7,
+        "delayMs": 0
+      },
+      "reproductions": 2
+    },
+    {
+      "predecessor": "fastMode",
+      "victim": "productionDefaults",
+      "expected": {
+        "maxAttempts": 3,
+        "delayMs": 25
+      },
+      "observed": {
+        "maxAttempts": 3,
+        "delayMs": 0
+      },
+      "reproductions": 2
+    },
+    {
+      "predecessor": "bulkMode",
+      "victim": "fastMode",
+      "expected": {
+        "maxAttempts": 3,
+        "delayMs": 0
+      },
+      "observed": {
+        "maxAttempts": 7,
+        "delayMs": 0
+      },
+      "reproductions": 2
+    },
+    {
+      "predecessor": "bulkMode",
+      "victim": "productionDefaults",
+      "expected": {
+        "maxAttempts": 3,
+        "delayMs": 25
+      },
+      "observed": {
+        "maxAttempts": 7,
+        "delayMs": 25
+      },
+      "reproductions": 2
+    }
+  ],
+  "intermittent": [],
+  "persistentFailures": []
+}

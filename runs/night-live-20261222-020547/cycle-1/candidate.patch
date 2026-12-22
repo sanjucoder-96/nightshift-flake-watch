@@ -1,0 +1,12 @@
+diff --git a/fixture/retry-policy.mjs b/fixture/retry-policy.mjs
+index f85f394..c79219e 100644
+--- a/fixture/retry-policy.mjs
++++ b/fixture/retry-policy.mjs
+@@ -1,5 +1,6 @@
+ const defaultPolicy = { maxAttempts: 3, delayMs: 25 };
+ 
+ export function retryPolicy(overrides = {}) {
+-  return Object.assign(defaultPolicy, overrides);
++  return { ...defaultPolicy, ...overrides };
++  // Ensure a copy is made to avoid shared state issues
+ }
