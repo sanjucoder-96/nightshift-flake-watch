@@ -87,6 +87,14 @@ npm run demo:recovery -- plug-gate --at gate --fixture ../flake-watch-night-targ
 
 The first drill waits until Omega has started Tirion, then kills Flake Watch with SIGKILL. Tirion keeps running on its own at that point. The restart finds the cut-off attempt, stops that Tirion process, marks the attempt abandoned, resumes Omega's workflow at the saved step and starts a fresh attempt. The scan is not repeated. The second drill needs pull requests configured and a suite inside `FLAKE_WATCH_REPO_ROOT`. Its restart keeps the verified fix, does not ask Tirion again, and finds the existing pull request instead of opening another.
 
+## December 22 live shift
+
+Flake Watch v0.2.2 completed **44 cycles in 6h 7m 40.699s** using Qwen3-4B, with zero restarts. Across four suites it scanned 330 test orders and recorded 88 failure observations across eight distinct failing orders.
+
+Tirion produced one verified retry-policy patch. Six fresh retests passed and ten later cycles reused that verification. The patch stayed on [target PR #1](https://github.com/sanjucoder-96/flake-watch-night-target/pull/1) because GitHub reported no SonarQube check for the verified revision `fc5de14`. Staging did not advance during this run.
+
+Read the [morning report](runs/night-live-20261222-020547/morning-report.md) or check the [event log](runs/night-live-20261222-020547/events.jsonl) with `npm run verify -- night-live-20261222-020547`. This run is separate from the earlier four-suite and recovery evidence below.
+
 ## Inspect a run
 
 Each run is a folder in `runs/<id>/`: `events.jsonl`, `morning-report.md`, an offline `report.html`, and one folder per visit with `scan.json`, `fix.json`, `verification.json`, `gate.json`, `checkpoint.json`, and for each Tirion attempt its prompt, JSONL transcript, result file and patch. `tirion-attempts.json` lists the attempts, and `fixes.json` is the night's ledger. Omega's own subagent records are in `tirion-sessions.json`, encrypted at rest with the key in `~/.omega/store.key` unless you set `OMEGA_STORE_ENCRYPTION=off`.

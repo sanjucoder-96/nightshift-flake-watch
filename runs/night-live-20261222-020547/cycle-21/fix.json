@@ -1,0 +1,11 @@
+{
+  "status": "candidate",
+  "attempt": 1,
+  "trigger": "triage",
+  "files": [
+    "retry-policy.mjs"
+  ],
+  "digest": "763933e0a7da2b9f79ebcbb883826f0e81cb3ead85c8231ad7228d721153f201",
+  "changedLines": 3,
+  "reusedFrom": 1
+}

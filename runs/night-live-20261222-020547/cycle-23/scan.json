@@ -1,0 +1,68 @@
+{
+  "runner": "node:test",
+  "cases": [
+    "english.test.mjs",
+    "french.test.mjs",
+    "numeric.test.mjs"
+  ],
+  "isolated": 3,
+  "pairsChecked": 6,
+  "suite": "dayjs",
+  "failureKey": "4cb52f143f4e",
+  "orders": [
+    {
+      "order": [
+        "numeric.test.mjs",
+        "french.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "english.test.mjs",
+        "french.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "english.test.mjs",
+        "numeric.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "french.test.mjs",
+        "english.test.mjs"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "order": [
+        "french.test.mjs",
+        "numeric.test.mjs"
+      ],
+      "status": "passed"
+    },
+    {
+      "order": [
+        "numeric.test.mjs",
+        "english.test.mjs"
+      ],
+      "status": "passed"
+    }
+  ],
+  "witnesses": [
+    {
+      "predecessor": "french.test.mjs",
+      "victim": "english.test.mjs",
+      "test": "format a receipt using the default locale",
+      "expected": "'March'",
+      "observed": "'mars'",
+      "reproductions": 2
+    }
+  ],
+  "intermittent": [],
+  "persistentFailures": []
+}

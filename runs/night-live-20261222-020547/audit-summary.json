@@ -1,0 +1,62 @@
+{
+  "id": "night-live-20261222-020547",
+  "start": "2026-12-22T02:06:04.592Z",
+  "end": "2026-12-22T08:13:45.291Z",
+  "elapsedSeconds": 22060,
+  "cycles": 44,
+  "waits": 10,
+  "waitMs": 9000994,
+  "orders": 330,
+  "confirmed": 88,
+  "distinctFailingPairs": 8,
+  "verifiedOrders": 6,
+  "attempts": 19,
+  "totals": {
+    "fixture": {
+      "cycles": 11,
+      "orders": 66,
+      "confirmed": 44,
+      "verified": 11,
+      "reused": 10,
+      "freshVerifiedOrders": 6,
+      "gate": {
+        "pending": 10,
+        "error": 1
+      }
+    },
+    "semver": {
+      "cycles": 11,
+      "orders": 132,
+      "confirmed": 22,
+      "verified": 0,
+      "reused": 0,
+      "freshVerifiedOrders": 0,
+      "gate": {
+        "skipped": 11
+      }
+    },
+    "dayjs": {
+      "cycles": 11,
+      "orders": 66,
+      "confirmed": 11,
+      "verified": 0,
+      "reused": 0,
+      "freshVerifiedOrders": 0,
+      "gate": {
+        "skipped": 11
+      }
+    },
+    "slugify": {
+      "cycles": 11,
+      "orders": 66,
+      "confirmed": 11,
+      "verified": 0,
+      "reused": 0,
+      "freshVerifiedOrders": 0,
+      "gate": {
+        "skipped": 11
+      }
+    }
+  },
+  "proofs": []
+}
